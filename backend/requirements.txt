@@ -1,0 +1,24 @@
+# API y configuracion
+fastapi
+uvicorn
+python-multipart
+pydantic-settings
+
+# Vision artificial y OCR
+ultralytics-opencv-headless
+easyocr
+torch
+torchvision
+opencv-python-headless
+numpy
+Pillow
+
+# Persistencia y fechas
+SQLAlchemy
+psycopg[binary]
+tzdata
+
+# Pruebas y calidad
+pytest
+httpx
+ruff

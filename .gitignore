@@ -1,0 +1,24 @@
+# Entornos y variables locales
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Python y salidas de pruebas
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Datos, modelos y salidas locales
+*.sqlite3
+*.sqlite3-*
+*.log
+dist/
+frontend/staticfiles/
+.vercel/
+backend/weights/
+backend/private_data/
