@@ -1,0 +1,230 @@
+"""Procedencia, descarga y verificación de los pesos de detección.
+
+Las huellas SHA-256 se registran en el manifiesto y se comprueban antes de
+cargar el modelo. Una descarga incompleta o alterada nunca llega a la ruta de
+escaneo: se descarta el archivo temporal y se informa el error de arranque.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import re
+import tempfile
+import urllib.error
+import urllib.request
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
+
+from .errors import WeightsError
+
+CHUNK_SIZE = 1024 * 1024
+HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+
+
+@dataclass(frozen=True)
+class WeightsRef:
+    """Artefacto de pesos con su procedencia y su huella verificable."""
+
+    key: str
+    filename: str
+    url: str
+    sha256: str
+    license: str
+    origin: str
+    version: str
+    notes: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.key or not self.key.strip():
+            raise WeightsError("El manifiesto de pesos tiene una clave vacía.")
+        if not self.filename or Path(self.filename).name != self.filename:
+            raise WeightsError(
+                f"Nombre de archivo de pesos inválido para {self.key!r}: "
+                f"{self.filename!r}. Debe ser un nombre simple."
+            )
+        if not self.url.startswith(("https://", "http://", "file://")):
+            raise WeightsError(f"La URL de {self.key!r} debe usar http, https o file.")
+        if not HASH_PATTERN.match(self.sha256):
+            raise WeightsError(
+                f"La huella de {self.key!r} debe ser SHA-256 en hexadecimal "
+                "minúscula de 64 caracteres."
+            )
+        if not self.license.strip() or not self.origin.strip():
+            raise WeightsError(
+                f"Registra la licencia y el origen de los pesos {self.key!r}."
+            )
+
+
+# Perfil `lite`: YOLOv8n entrenado para regiones de placa. El conjunto de
+# datos declara dominio público y el repositorio del modelo declara MIT.
+YOLOV8N_LICENSE_PLATE = WeightsRef(
+    key="yolov8n-license-plate-de",
+    filename="yolov8n-license-plate-de.pt",
+    url=(
+        "https://huggingface.co/manitriesCV/License-Plate-Reader/resolve/main/best.pt"
+    ),
+    sha256="85f007de4d9c5f300d496ffb7d9fd6ca100a689bc6a22b631707756549b55f97",
+    license="MIT (repositorio del modelo); dataset Public Domain",
+    origin="Hugging Face: manitriesCV/License-Plate-Reader",
+    version=(
+        "YOLOv8n, 39 épocas, mAP50 0.992 sobre german-license-plates "
+        "(600 imágenes, Roboflow v3)"
+    ),
+    notes=(
+        "Detecta la región de la placa, no el tipo de vehículo. Revisar con "
+        "placas colombianas antes de adoptarlo en producción."
+    ),
+)
+
+
+def available_weights() -> dict[str, WeightsRef]:
+    """Artefactos declarados en el manifiesto."""
+
+    return {YOLOV8N_LICENSE_PLATE.key: YOLOV8N_LICENSE_PLATE}
+
+
+def sha256_file(path: Path) -> str:
+    """Huella SHA-256 de un archivo, leído por bloques."""
+
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(CHUNK_SIZE), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_weights(path: Path, expected_sha256: str) -> None:
+    """Comprueba la huella; falla con ``WeightsError`` si no coincide."""
+
+    if not path.is_file():
+        raise WeightsError(f"No existe el archivo de pesos {path.name}.")
+    actual = sha256_file(path)
+    if actual != expected_sha256:
+        raise WeightsError(
+            f"La huella de {path.name} no coincide. Esperada "
+            f"{expected_sha256[:12]}…, obtenida {actual[:12]}…."
+        )
+
+
+def _download(ref: WeightsRef, destination: Path, timeout: float) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    tmp_name: str | None = None
+    try:
+        with urllib.request.urlopen(ref.url, timeout=timeout) as response:
+            status = getattr(response, "status", None)
+            if status is not None and status != 200:
+                raise WeightsError(f"La descarga de {ref.key} respondió {status}.")
+            with tempfile.NamedTemporaryFile(
+                dir=destination.parent,
+                prefix=f".{destination.name}.",
+                suffix=".part",
+                delete=False,
+            ) as handle:
+                tmp_name = handle.name
+                for chunk in iter(lambda: response.read(CHUNK_SIZE), b""):
+                    handle.write(chunk)
+        tmp_path = Path(tmp_name)
+        verify_weights(tmp_path, ref.sha256)
+        os.replace(tmp_path, destination)
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        raise WeightsError(
+            f"No se pudieron obtener los pesos {ref.key} desde {ref.url}: {exc}."
+        ) from exc
+    finally:
+        if tmp_name is not None:
+            Path(tmp_name).unlink(missing_ok=True)
+
+
+def ensure_weights(
+    ref: WeightsRef,
+    directory: Path,
+    *,
+    allow_download: bool = True,
+    timeout: float = 60.0,
+) -> Path:
+    """Devuelve la ruta local de los pesos, descargándolos si hace falta.
+
+    Si el archivo existe se verifica igualmente su huella. Con
+    ``allow_download=False`` un artefacto ausente produce ``WeightsError``,
+    comportamiento útil para probar el arranque sin red.
+    """
+
+    destination = directory / ref.filename
+    if destination.is_file():
+        verify_weights(destination, ref.sha256)
+        return destination
+    if not allow_download:
+        raise WeightsError(
+            f"Faltan los pesos {ref.key} en {directory} y la descarga está "
+            "deshabilitada."
+        )
+    _download(ref, destination, timeout)
+    verify_weights(destination, ref.sha256)
+    return destination
+
+
+def describe(weights: Iterable[WeightsRef]) -> str:
+    """Tabla de texto con la procedencia registrada de cada artefacto."""
+
+    lines = ["Artefacto | Versión | Licencia | SHA-256 | Origen"]
+    for ref in weights:
+        lines.append(
+            f"{ref.key} | {ref.version} | {ref.license} | "
+            f"{ref.sha256[:12]}… | {ref.origin}"
+        )
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI de apoyo: ``python -m app.vision.weights --help``."""
+
+    parser = argparse.ArgumentParser(
+        description="Consulta o descarga los pesos declarados de AutoVision."
+    )
+    parser.add_argument(
+        "--fetch",
+        metavar="CLAVE",
+        help="Descarga y verifica un artefacto; usa 'all' para todos.",
+    )
+    parser.add_argument(
+        "--directory",
+        type=Path,
+        default=Path(__file__).resolve().parents[2] / "weights",
+        help="Carpeta local de pesos (por defecto backend/weights).",
+    )
+    parser.add_argument(
+        "--record",
+        type=Path,
+        metavar="ARCHIVO",
+        help="Calcula la huella de un archivo local para fijarla en el manifiesto.",
+    )
+    args = parser.parse_args(argv)
+
+    if args.record is not None:
+        if not args.record.is_file():
+            parser.error(f"No existe el archivo {args.record}.")
+        print(sha256_file(args.record))
+        return 0
+
+    manifest = available_weights()
+    if args.fetch is None:
+        print(describe(manifest.values()))
+        return 0
+
+    selected = (
+        list(manifest.values()) if args.fetch == "all" else [manifest.get(args.fetch)]
+    )
+    if any(ref is None for ref in selected):
+        known = ", ".join(sorted(manifest))
+        parser.error(f"Artefacto desconocido. Opciones: {known} o all.")
+    for ref in selected:
+        path = ensure_weights(ref, args.directory)
+        print(f"{ref.key}: {path} ({ref.sha256[:12]}…)")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

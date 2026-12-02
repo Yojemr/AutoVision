@@ -1,0 +1,177 @@
+"""Normalización de matrículas y adaptador de EasyOCR.
+
+La corrección de caracteres parecidos es responsabilidad del operario: aquí
+solo se normaliza a mayúsculas y se retiran separadores. Una lectura que no
+cumple el formato colombiano se conserva como candidata y queda marcada como
+no válida para que la interfaz mantenga la edición habilitada.
+"""
+
+from __future__ import annotations
+
+import re
+import string
+import unicodedata
+from dataclasses import dataclass
+from typing import Protocol
+
+import numpy as np
+
+from .errors import OcrError, ProfileError
+from .profiles import OcrConfig
+
+PLATE_ALLOWLIST = string.ascii_uppercase + string.digits
+LEGEND_ALLOWLIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ "
+LETTER = frozenset(string.ascii_uppercase)
+DIGIT = frozenset(string.digits)
+
+PLATE_PATTERNS = (
+    re.compile(r"^[A-Z]{3}[0-9]{3}$"),
+    re.compile(r"^[A-Z]{3}[0-9]{2}[A-Z]$"),
+)
+
+
+@dataclass(frozen=True)
+class TextLine:
+    """Línea de texto reconocida, con su confianza y su caja."""
+
+    text: str
+    confidence: float
+    box: tuple[tuple[float, float], ...] | None = None
+
+
+@dataclass(frozen=True)
+class PlateText:
+    """Mejor candidata de matrícula y su confianza de OCR."""
+
+    text: str
+    confidence: float
+    valid: bool
+
+
+class TextRecognizer(Protocol):
+    """Contrato mínimo que el lector usa de cualquier motor de OCR."""
+
+    def read(
+        self,
+        image: np.ndarray,
+        *,
+        allowlist: str | None = None,
+        context: str = "plate",
+    ) -> list[TextLine]:
+        """Devuelve las líneas encontradas en la imagen preparada."""
+
+
+def normalize_plate(raw: str) -> str:
+    """Mayúsculas sin tildes y solo letras o dígitos, sin reinterpretar."""
+
+    if not raw:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", raw)
+    without_marks = "".join(
+        char for char in decomposed if not unicodedata.combining(char)
+    )
+    return "".join(
+        char for char in without_marks.upper() if char in LETTER or char in DIGIT
+    )
+
+
+def is_valid_plate(text: str) -> bool:
+    """Formatos colombianos: ``ABC123`` y ``ABC12D``."""
+
+    return any(pattern.match(text) for pattern in PLATE_PATTERNS)
+
+
+def _weighted_confidence(pairs: list[tuple[TextLine, str]]) -> float:
+    total_weight = sum(max(1, len(text)) for _, text in pairs)
+    weighted = sum(line.confidence * max(1, len(text)) for line, text in pairs)
+    return float(weighted / total_weight) if total_weight else 0.0
+
+
+def pick_plate_candidate(lines: list[TextLine]) -> PlateText:
+    """Prefiere una línea con formato válido; de lo contrario concatena."""
+
+    valid: PlateText | None = None
+    for line in lines:
+        candidate = normalize_plate(line.text)
+        if is_valid_plate(candidate) and (
+            valid is None or line.confidence > valid.confidence
+        ):
+            valid = PlateText(candidate, round(float(line.confidence), 3), True)
+    if valid is not None:
+        return valid
+
+    kept = [
+        (line, normalize_plate(line.text))
+        for line in lines
+        if normalize_plate(line.text)
+    ]
+    if not kept:
+        return PlateText("", 0.0, False)
+    text = "".join(normalized for _, normalized in kept)
+    confidence = _weighted_confidence(kept)
+    return PlateText(text, round(confidence, 3), is_valid_plate(text))
+
+
+class EasyOcrRecognizer:
+    """EasyOCR en CPU, cargado una sola vez durante el arranque."""
+
+    def __init__(self, config: OcrConfig) -> None:
+        try:
+            import easyocr
+        except ImportError as exc:
+            raise ProfileError(
+                "EasyOCR no está instalado. Instala backend/requirements.txt "
+                "antes de iniciar el servicio."
+            ) from exc
+
+        model_dir = config.model_dir
+        if model_dir is not None:
+            model_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            self._reader = easyocr.Reader(
+                list(config.langs),
+                gpu=config.gpu,
+                model_storage_directory=(
+                    str(model_dir) if model_dir is not None else None
+                ),
+                download_enabled=config.download_enabled,
+                verbose=False,
+            )
+        except Exception as exc:
+            raise ProfileError(f"No fue posible cargar EasyOCR: {exc}") from exc
+        self._config = config
+
+    def read(
+        self,
+        image: np.ndarray,
+        *,
+        allowlist: str | None = None,
+        context: str = "plate",
+    ) -> list[TextLine]:
+        try:
+            result = self._reader.readtext(
+                image,
+                detail=1,
+                paragraph=self._config.paragraph and context == "legend",
+                allowlist=allowlist,
+                mag_ratio=1.0,
+            )
+        except Exception as exc:
+            raise OcrError(f"El OCR no pudo procesar el recorte: {exc}") from exc
+
+        lines: list[TextLine] = []
+        for item in result or []:
+            box, text, confidence = item
+            if not text or not text.strip():
+                continue
+            points = (
+                tuple((float(x), float(y)) for x, y in box) if box is not None else None
+            )
+            lines.append(
+                TextLine(
+                    text=str(text).strip(),
+                    confidence=float(confidence),
+                    box=points,
+                )
+            )
+        return lines
