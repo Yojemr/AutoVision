@@ -227,7 +227,11 @@ class PlateReader:
         timings["service"] = _elapsed(mark)
 
         mark = perf_counter()
-        prepared = prepare_plate_crop(crop, config.plate_min_height)
+        prepared = prepare_plate_crop(
+            crop,
+            config.plate_min_height,
+            max_height=config.plate_max_height,
+        )
         lines = self._recognizer.read(
             prepared, allowlist=PLATE_ALLOWLIST, context="plate"
         )
@@ -242,6 +246,7 @@ class PlateReader:
             crop,
             fraction=config.legend_fraction,
             min_height=config.legend_min_height,
+            max_height=config.legend_max_height,
         )
         timings["legend"] = _elapsed(mark)
 
@@ -279,6 +284,7 @@ class PlateReader:
             crop,
             self.profile.plate_min_height,
             fraction=self.profile.plate_fraction,
+            max_height=self.profile.plate_max_height,
         )
         lines = self._recognizer.read(
             prepared, allowlist=PLATE_ALLOWLIST, context="plate"

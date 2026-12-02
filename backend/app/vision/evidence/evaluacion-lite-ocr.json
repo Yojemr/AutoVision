@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-02T21:50:12+00:00",
+  "timestamp": "2026-12-02T23:43:28+00:00",
   "mode": "recorte etiquetado",
   "summary": {
     "profile": "lite",
@@ -26,15 +26,15 @@
       "indeterminate_accuracy": 1.0
     },
     "latency_ms": {
-      "mean": 3890.52,
-      "p50": 3707.8,
-      "p95": 5275.93,
-      "max": 5275.93
+      "mean": 3749.66,
+      "p50": 3432.64,
+      "p95": 5290.89,
+      "max": 5290.89
     },
     "load_ms": {
-      "ocr": 7714.77
+      "ocr": 7446.69
     },
-    "peak_rss_mb": 872.5
+    "peak_rss_mb": 855.2
   },
   "model": {
     "weights": {
@@ -62,15 +62,14 @@
     {
       "file": "01_blanca_bogota.png",
       "mode": "recorte etiquetado",
+      "plate_scored": true,
       "expected_plate": "ABC123",
       "expected_service": "publico",
       "expected_municipality": "Bogotá D.C.",
       "note": "Caso claro: fondo blanco y leyenda con localidad.",
-      "latency_ms": 3804.29,
+      "latency_ms": 3528.44,
       "status": "ok",
       "predicted_plate": "ABC123",
-      "exact_match": true,
-      "cer": 0.0,
       "confidence": 0.655,
       "predicted_municipality": "Bogotá D.C.",
       "legend_status": "read",
@@ -80,27 +79,28 @@
       ],
       "service_reason": "fondo_blanco_compatible_publico",
       "timings_ms": {
-        "crop": 0.113,
-        "service": 18.829,
-        "ocr": 2376.655,
-        "legend": 1408.519,
-        "total": 3804.115
+        "crop": 0.136,
+        "service": 17.226,
+        "ocr": 2383.024,
+        "legend": 1127.878,
+        "total": 3528.264
       },
       "legend_ok": true,
-      "service_ok": true
+      "service_ok": true,
+      "exact_match": true,
+      "cer": 0.0
     },
     {
       "file": "02_amarilla_medellin.png",
       "mode": "recorte etiquetado",
+      "plate_scored": true,
       "expected_plate": "XYZ78D",
       "expected_service": "indeterminado",
       "expected_municipality": "Medellín",
       "note": "Formato de moto sobre amarillo. EasyOCR puede confundir 7 con Z; la lectura queda no concluyente y el operario corrige.",
-      "latency_ms": 5275.93,
+      "latency_ms": 5290.89,
       "status": "inconclusive",
       "predicted_plate": "XYZZ8D",
-      "exact_match": false,
-      "cer": 0.1667,
       "confidence": 0.981,
       "predicted_municipality": "Medellín",
       "legend_status": "read",
@@ -111,27 +111,28 @@
       ],
       "service_reason": "amarillo_compatible_particular_y_oficial",
       "timings_ms": {
-        "crop": 0.134,
-        "service": 22.182,
-        "ocr": 3940.066,
-        "legend": 1313.402,
-        "total": 5275.784
+        "crop": 0.121,
+        "service": 22.886,
+        "ocr": 3589.509,
+        "legend": 1678.155,
+        "total": 5290.671
       },
       "legend_ok": true,
-      "service_ok": true
+      "service_ok": true,
+      "exact_match": false,
+      "cer": 0.1667
     },
     {
       "file": "03_blanca_colombia.png",
       "mode": "recorte etiquetado",
+      "plate_scored": true,
       "expected_plate": "QWE456",
       "expected_service": "publico",
       "expected_municipality": null,
       "note": "La leyenda COLOMBIA no identifica municipio.",
-      "latency_ms": 3804.23,
+      "latency_ms": 3377.15,
       "status": "ok",
       "predicted_plate": "QWE456",
-      "exact_match": true,
-      "cer": 0.0,
       "confidence": 0.999,
       "predicted_municipality": null,
       "legend_status": "undetermined",
@@ -141,27 +142,28 @@
       ],
       "service_reason": "fondo_blanco_compatible_publico",
       "timings_ms": {
-        "crop": 0.104,
-        "service": 15.907,
-        "ocr": 2304.663,
-        "legend": 1483.391,
-        "total": 3804.065
+        "crop": 0.139,
+        "service": 17.51,
+        "ocr": 2182.636,
+        "legend": 1176.704,
+        "total": 3376.989
       },
       "legend_ok": true,
-      "service_ok": true
+      "service_ok": true,
+      "exact_match": true,
+      "cer": 0.0
     },
     {
       "file": "04_sin_leyenda.png",
       "mode": "recorte etiquetado",
+      "plate_scored": true,
       "expected_plate": "JKL321",
       "expected_service": "indeterminado",
       "expected_municipality": null,
       "note": "Sin texto inferior y fondo amarillo.",
-      "latency_ms": 3371.22,
+      "latency_ms": 3309.89,
       "status": "ok",
       "predicted_plate": "JKL321",
-      "exact_match": true,
-      "cer": 0.0,
       "confidence": 1.0,
       "predicted_municipality": null,
       "legend_status": "missing",
@@ -172,27 +174,28 @@
       ],
       "service_reason": "amarillo_compatible_particular_y_oficial",
       "timings_ms": {
-        "crop": 0.108,
-        "service": 18.558,
-        "ocr": 2278.742,
-        "legend": 1073.636,
-        "total": 3371.044
+        "crop": 0.097,
+        "service": 19.271,
+        "ocr": 2140.088,
+        "legend": 1150.26,
+        "total": 3309.716
       },
       "legend_ok": true,
-      "service_ok": true
+      "service_ok": true,
+      "exact_match": true,
+      "cer": 0.0
     },
     {
       "file": "05_reflejo.png",
       "mode": "recorte etiquetado",
+      "plate_scored": true,
       "expected_plate": "MNO789",
       "expected_service": "indeterminado",
       "expected_municipality": null,
       "note": "Reflejo: el servicio y la leyenda quedan indeterminados.",
-      "latency_ms": 3379.64,
+      "latency_ms": 3432.64,
       "status": "ok",
       "predicted_plate": "MNO789",
-      "exact_match": true,
-      "cer": 0.0,
       "confidence": 0.958,
       "predicted_municipality": "Cali",
       "legend_status": "read",
@@ -200,27 +203,28 @@
       "service_candidates": [],
       "service_reason": "reflejo_en_el_recorte",
       "timings_ms": {
-        "crop": 0.113,
-        "service": 16.884,
-        "ocr": 2176.701,
-        "legend": 1185.799,
-        "total": 3379.497
+        "crop": 0.106,
+        "service": 18.322,
+        "ocr": 2229.537,
+        "legend": 1184.527,
+        "total": 3432.491
       },
       "legend_ok": null,
-      "service_ok": true
+      "service_ok": true,
+      "exact_match": true,
+      "cer": 0.0
     },
     {
       "file": "06_desenfocada.png",
       "mode": "recorte etiquetado",
+      "plate_scored": true,
       "expected_plate": "PQR654",
       "expected_service": "publico",
       "expected_municipality": null,
       "note": "Caso difícil: desenfoque para registrar errores de OCR.",
-      "latency_ms": 3707.8,
+      "latency_ms": 3558.93,
       "status": "ok",
       "predicted_plate": "PQR654",
-      "exact_match": true,
-      "cer": 0.0,
       "confidence": 0.974,
       "predicted_municipality": "Bogotá D.C.",
       "legend_status": "read",
@@ -230,14 +234,16 @@
       ],
       "service_reason": "fondo_blanco_compatible_publico",
       "timings_ms": {
-        "crop": 0.107,
-        "service": 17.758,
-        "ocr": 2432.825,
-        "legend": 1256.965,
-        "total": 3707.655
+        "crop": 0.165,
+        "service": 19.681,
+        "ocr": 2282.31,
+        "legend": 1256.566,
+        "total": 3558.722
       },
       "legend_ok": null,
-      "service_ok": true
+      "service_ok": true,
+      "exact_match": true,
+      "cer": 0.0
     }
   ]
 }

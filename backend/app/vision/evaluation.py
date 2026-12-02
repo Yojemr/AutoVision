@@ -147,10 +147,12 @@ def evaluate(
     rows: list[dict[str, Any]] = []
     for sample in labels:
         path = images_dir / sample["file"]
-        expected_plate = normalize_plate(sample.get("plate", ""))
+        plate_scored = "plate" in sample
+        expected_plate = normalize_plate(sample["plate"]) if plate_scored else None
         row: dict[str, Any] = {
             "file": sample["file"],
             "mode": mode,
+            "plate_scored": plate_scored,
             "expected_plate": expected_plate,
             "expected_service": sample.get("service"),
             "expected_municipality": sample.get("municipality"),
@@ -169,8 +171,6 @@ def evaluate(
             row["latency_ms"] = round((time.perf_counter() - started) * 1000, 2)
             row["status"] = result.status
             row["predicted_plate"] = result.plate
-            row["exact_match"] = result.plate == expected_plate
-            row["cer"] = _cer(expected_plate, result.plate)
             row["confidence"] = result.ocr_confidence
             row["predicted_municipality"] = result.legend.municipality
             row["legend_status"] = result.legend.status
@@ -180,10 +180,13 @@ def evaluate(
             row["timings_ms"] = result.timings_ms
             row["legend_ok"] = _legend_ok(sample, result.legend.municipality)
             row["service_ok"] = _service_ok(sample.get("service"), result.service.value)
+            if plate_scored:
+                row["exact_match"] = result.plate == expected_plate
+                row["cer"] = _cer(expected_plate, result.plate)
         except (VisionError, OSError, ValueError) as exc:
             row["error"] = str(exc)
-            row["exact_match"] = False
-            row["cer"] = 1.0
+            row["exact_match"] = False if plate_scored else None
+            row["cer"] = 1.0 if plate_scored else None
             row["legend_ok"] = (
                 None if "municipality" not in sample else sample["municipality"] is None
             )
@@ -196,7 +199,8 @@ def _summary(
     rows: list[dict[str, Any]], load_ms: dict[str, float], profile_name: str
 ) -> dict[str, Any]:
     valid = [row for row in rows if "error" not in row]
-    exact = sum(1 for row in valid if row["exact_match"])
+    plate_rows = [row for row in valid if row.get("plate_scored")]
+    exact = sum(1 for row in plate_rows if row["exact_match"])
     latencies = [row["latency_ms"] for row in valid]
     legend_rows = [row for row in valid if row["legend_ok"] is not None]
     service_rows = [row for row in valid if row["service_ok"] is not None]
@@ -217,12 +221,12 @@ def _summary(
         "samples": len(rows),
         "errors": len(rows) - len(valid),
         "plate": {
-            "evaluated": len(valid),
+            "evaluated": len(plate_rows),
             "exact": exact,
-            "accuracy": round(exact / len(valid), 4) if valid else None,
+            "accuracy": round(exact / len(plate_rows), 4) if plate_rows else None,
             "mean_cer": (
-                round(statistics.fmean(row["cer"] for row in valid), 4)
-                if valid
+                round(statistics.fmean(row["cer"] for row in plate_rows), 4)
+                if plate_rows
                 else None
             ),
         },
@@ -268,7 +272,7 @@ def _markdown(report: dict[str, Any], rows: list[dict[str, Any]]) -> str:
         "",
         f"- Fecha UTC: {report['timestamp']}",
         f"- Modo: {report['mode']}",
-        f"- Muestras: {summary['samples']} (datos ficticios)",
+        f"- Muestras: {summary['samples']}",
         f"- Errores de escaneo: {summary['errors']}",
         "",
         "## Matrícula (OCR)",
@@ -336,7 +340,7 @@ def _markdown(report: dict[str, Any], rows: list[dict[str, Any]]) -> str:
         f"- SHA-256: `{model['weights']['sha256']}`",
         f"- OCR: EasyOCR {model['versions'].get('easyocr')} (idiomas: {', '.join(model['ocr_langs'])}, GPU: {model['gpu']})",
         "",
-        "Las imágenes de esta evaluación son ficticias. El reporte no incluye nombres ni datos del padrón.",
+        "Las muestras no incluyen nombres ni datos del padrón.",
         "",
     ]
     return "\n".join(lines)

@@ -137,6 +137,7 @@ def read_legend(
     *,
     fraction: float,
     min_height: int,
+    max_height: int | None = None,
 ) -> LegendReading:
     """Recorta la franja inferior, la lee y clasifica su contenido."""
 
@@ -144,7 +145,12 @@ def read_legend(
     if strip_height < 6:
         return LegendReading(status=MISSING, reason=REASON_SHORT)
 
-    prepared = prepare_legend_crop(plate_crop, fraction=fraction, min_height=min_height)
+    prepared = prepare_legend_crop(
+        plate_crop,
+        fraction=fraction,
+        min_height=min_height,
+        max_height=max_height,
+    )
     lines = recognizer.read(prepared, allowlist=LEGEND_ALLOWLIST, context="legend")
     text, confidence = _join_lines(lines)
     if not text:

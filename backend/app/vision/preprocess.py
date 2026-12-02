@@ -83,24 +83,40 @@ def crop_rgb(image: Image.Image, bbox: BBox) -> Image.Image:
     return image.crop(clipped.as_tuple())
 
 
-def _upscale(image: Image.Image, min_height: int) -> Image.Image:
-    if image.height >= min_height or image.height <= 0:
+def _resize_height(
+    image: Image.Image, min_height: int, max_height: int | None = None
+) -> Image.Image:
+    """Ajusta la altura al rango pedido, conservando la proporción."""
+
+    if image.height <= 0:
         return image
-    scale = min_height / image.height
+    target = image.height
+    if target < min_height:
+        target = min_height
+    elif max_height is not None and target > max_height:
+        target = max_height
+    if target == image.height:
+        return image
+    scale = target / image.height
     size = (
         max(1, round(image.width * scale)),
-        max(1, round(image.height * scale)),
+        max(1, target),
     )
     return image.resize(size, Image.LANCZOS)
 
 
 def prepare_plate_crop(
-    crop: Image.Image, min_height: int, *, fraction: float = 1.0
+    crop: Image.Image,
+    min_height: int,
+    *,
+    fraction: float = 1.0,
+    max_height: int | None = None,
 ) -> np.ndarray:
     """Versión en escala de grises para el OCR de la matrícula.
 
     ``fraction`` permite excluir la franja inferior cuando el OCR mezcla la
-    leyenda con la matrícula en una sola línea.
+    leyenda con la matrícula en una sola línea. ``max_height`` limita el
+    aumento de recortes de alta resolución para acotar el costo del OCR.
     """
 
     if fraction < 1.0:
@@ -108,12 +124,16 @@ def prepare_plate_crop(
         crop = crop.crop((0, 0, crop.width, height))
     gray = ImageOps.grayscale(crop)
     gray = ImageOps.autocontrast(gray, cutoff=1)
-    gray = _upscale(gray, min_height)
+    gray = _resize_height(gray, min_height, max_height)
     return np.asarray(gray.convert("RGB"), dtype=np.uint8)
 
 
 def prepare_legend_crop(
-    crop: Image.Image, *, fraction: float, min_height: int
+    crop: Image.Image,
+    *,
+    fraction: float,
+    min_height: int,
+    max_height: int | None = None,
 ) -> np.ndarray:
     """Texto inferior en escala de grises, con realce y aumento propios."""
 
@@ -121,7 +141,7 @@ def prepare_legend_crop(
     strip = crop.crop((0, max(0, crop.height - height), crop.width, crop.height))
     gray = ImageOps.grayscale(strip)
     gray = ImageOps.autocontrast(gray, cutoff=1)
-    gray = _upscale(gray, min_height)
+    gray = _resize_height(gray, min_height, max_height)
     gray = gray.filter(ImageFilter.SHARPEN)
     return np.asarray(gray.convert("RGB"), dtype=np.uint8)
 

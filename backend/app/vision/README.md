@@ -108,7 +108,9 @@ el OCR del perfil activo.
 | `imgsz` | 640 | 1280 |
 | Confianza del detector | 0.25 | 0.30 |
 | Altura mínima del recorte para OCR | 128 px | 192 px |
+| Altura máxima del recorte para OCR | 256 px | 320 px |
 | Fracción de leyenda inferior | 0.34 | 0.34 |
+| Altura de la leyenda | 128 px | 160 px |
 | Confianza mínima de OCR | 0.55 | 0.60 |
 | Margen de ambigüedad | 0.15 | 0.15 |
 
@@ -137,9 +139,13 @@ python -m app.vision.weights --record ruta/al/modelo.pt
 alemanas. Localiza regiones rectangulares de placa, pero su precisión con
 placas colombianas debe medirse con fotografías permitidas antes de usarlo en
 producción. Las placas planas sintéticas de la evaluación no pertenecen a su
-dominio, por eso la evaluación de OCR usa recortes etiquetados. Para medir el
-fotograma completo, prepara etiquetas sin `bbox` y ejecuta el mismo script en
-modo `fotograma completo`.
+dominio, por eso la evaluación de OCR usa recortes etiquetados. En una
+comprobación local con cuatro fotografías colombianas CC BY-SA (no incluidas en
+el repositorio), el adaptador detectó una sola al umbral del perfil `lite` y el
+resto devolvió `NoPlateDetected`. Para el despliegue conviene ajustar el
+detector con imágenes colombianas autorizadas. Para medir el fotograma completo,
+prepara etiquetas sin `bbox` y ejecuta el mismo script en modo
+`fotograma completo`.
 
 ## Variables de entorno
 
@@ -167,9 +173,9 @@ Se generó con placas ficticias, EasyOCR 1.7.2 y el perfil `lite` en CPU:
 | Matrícula exacta | 5/6 (83.3 %), CER medio 0.03 |
 | Leyenda con localidad | 2/2; 2 casos sin determinar correctos |
 | Servicio determinado | 3/3; 3 indeterminados correctos |
-| Latencia del recorte | media 3891 ms, p50 3708 ms, p95 5276 ms |
-| Carga del OCR en frío | 7715 ms |
-| Memoria máxima del proceso | 872.5 MB |
+| Latencia del recorte | media 3750 ms, p50 3433 ms, p95 5291 ms |
+| Carga del OCR en frío | 7447 ms |
+| Memoria máxima del proceso | 855.2 MB |
 
 El único error de matrícula es el caso de moto `XYZ78D`, leído como `XYZZ8D`:
 el OCR confunde `7` con `Z`. La lectura queda `inconclusive` y el operario la
@@ -192,6 +198,26 @@ aciertos de leyenda y servicio separando casos claros e indeterminados, latencia
 por percentiles, tiempo de carga en frío, memoria máxima y la procedencia del
 modelo. Si todas las etiquetas traen `bbox`, evalúa los recortes sin cargar el
 detector; si falta alguna, carga el detector y procesa el fotograma completo.
+
+### Validación con fotografías reales (local)
+
+Como comprobación complementaria se ejecutó el mismo evaluador sobre cuatro
+fotografías de placas colombianas con licencia CC BY-SA obtenidas de Wikimedia
+Commons. Las imágenes no se guardan en el repositorio; solo se registra la
+medición agregada y su procedencia.
+
+| Métrica | Resultado |
+| --- | --- |
+| Matrícula exacta | 1/3 (33.3 %), CER medio 0.22 |
+| Leyenda con localidad | 4/4 (100 %) |
+| Servicio determinado | 2/2 (100 %) |
+| Detección automática | 1/4 fotogramas al umbral de `lite` |
+
+Las dos matrículas no exactas corresponden a una placa de 1991 y a una imagen de
+440 px con desenfoque; ambas quedan `inconclusive` y editables. La lectura sobre
+recortes nítidos y la leyenda inferior sí son correctas. La detección automática
+es la etapa más débil con diseños colombianos, como se anota en la limitación
+del detector.
 
 ### Lectura de los resultados
 
@@ -234,8 +260,9 @@ reales en el repositorio.
 
 ## Pendientes de esta parte
 
-1. Validar el detector con fotografías permitidas de placas colombianas y
-   registrar la medición de los perfiles `lite` y `full` con el mismo conjunto.
+1. Ajustar el detector con un conjunto colombiano autorizado y repetir la
+   medición de `lite` y `full` con las mismas fotografías. La comprobación
+   inicial con cuatro fotos CC BY-SA ya está registrada en este documento.
 2. Fijar un detector YOLOv8s/m aprobado para `full` cuando exista una mejora
    verificable.
 3. Definir la fuente validada de la clase de vehículo; mientras no exista,

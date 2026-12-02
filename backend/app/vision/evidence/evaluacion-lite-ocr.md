@@ -1,8 +1,8 @@
 # Evaluación del perfil `lite`
 
-- Fecha UTC: 2026-12-02T21:50:12+00:00
+- Fecha UTC: 2026-12-02T23:43:28+00:00
 - Modo: recorte etiquetado
-- Muestras: 6 (datos ficticios)
+- Muestras: 6
 - Errores de escaneo: 0
 
 ## Matrícula (OCR)
@@ -32,23 +32,23 @@
 
 | Media | p50 | p95 | Máxima |
 | --- | --- | --- | --- |
-| 3890.52 | 3707.8 | 5275.93 | 5275.93 |
+| 3749.66 | 3432.64 | 5290.89 | 5290.89 |
 
 | Carga | ms |
 | --- | --- |
-| ocr | 7714.77 |
-| Memoria máxima del proceso | 872.5 MB |
+| ocr | 7446.69 |
+| Memoria máxima del proceso | 855.2 MB |
 
 ## Detalle por muestra
 
 | Archivo | Esperada | Leída | Estado | CER | Conf. | Leyenda | Servicio | ms |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 01_blanca_bogota.png | ABC123 | ABC123 | ok | 0 | 0.66 | Bogotá D.C. | publico | 3804.29 |
-| 02_amarilla_medellin.png | XYZ78D | XYZZ8D | inconclusive | 0.17 | 0.98 | Medellín | indeterminado | 5275.93 |
-| 03_blanca_colombia.png | QWE456 | QWE456 | ok | 0 | 1 | sin determinar | publico | 3804.23 |
-| 04_sin_leyenda.png | JKL321 | JKL321 | ok | 0 | 1 | sin determinar | indeterminado | 3371.22 |
-| 05_reflejo.png | MNO789 | MNO789 | ok | 0 | 0.96 | Cali | indeterminado | 3379.64 |
-| 06_desenfocada.png | PQR654 | PQR654 | ok | 0 | 0.97 | Bogotá D.C. | publico | 3707.8 |
+| 01_blanca_bogota.png | ABC123 | ABC123 | ok | 0 | 0.66 | Bogotá D.C. | publico | 3528.44 |
+| 02_amarilla_medellin.png | XYZ78D | XYZZ8D | inconclusive | 0.17 | 0.98 | Medellín | indeterminado | 5290.89 |
+| 03_blanca_colombia.png | QWE456 | QWE456 | ok | 0 | 1 | sin determinar | publico | 3377.15 |
+| 04_sin_leyenda.png | JKL321 | JKL321 | ok | 0 | 1 | sin determinar | indeterminado | 3309.89 |
+| 05_reflejo.png | MNO789 | MNO789 | ok | 0 | 0.96 | Cali | indeterminado | 3432.64 |
+| 06_desenfocada.png | PQR654 | PQR654 | ok | 0 | 0.97 | Bogotá D.C. | publico | 3558.93 |
 
 ## Procedencia del modelo
 
@@ -59,5 +59,5 @@
 - SHA-256: `85f007de4d9c5f300d496ffb7d9fd6ca100a689bc6a22b631707756549b55f97`
 - OCR: EasyOCR 1.7.2 (idiomas: en, GPU: False)
 
-Las imágenes de esta evaluación son ficticias. El reporte no incluye nombres ni datos del padrón.
+Las muestras no incluyen nombres ni datos del padrón.
 

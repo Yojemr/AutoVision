@@ -54,8 +54,10 @@ class Profile:
     detector: DetectorConfig
     ocr: OcrConfig
     plate_min_height: int
+    plate_max_height: int
     legend_fraction: float
     legend_min_height: int
+    legend_max_height: int
     min_ocr_confidence: float
     ambiguity_margin: float
     ambiguity_iou: float
@@ -73,8 +75,10 @@ _LITE = Profile(
     ),
     ocr=OcrConfig(),
     plate_min_height=128,
+    plate_max_height=256,
     legend_fraction=0.34,
     legend_min_height=96,
+    legend_max_height=128,
     min_ocr_confidence=0.55,
     ambiguity_margin=0.15,
     ambiguity_iou=0.30,
@@ -94,8 +98,10 @@ _FULL = Profile(
     ),
     ocr=OcrConfig(),
     plate_min_height=192,
+    plate_max_height=320,
     legend_fraction=0.34,
     legend_min_height=128,
+    legend_max_height=160,
     min_ocr_confidence=0.60,
     ambiguity_margin=0.15,
     ambiguity_iou=0.30,
