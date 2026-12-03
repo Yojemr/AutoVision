@@ -247,6 +247,7 @@ class PlateReader:
             fraction=config.legend_fraction,
             min_height=config.legend_min_height,
             max_height=config.legend_max_height,
+            min_confidence=config.min_legend_confidence,
         )
         timings["legend"] = _elapsed(mark)
 

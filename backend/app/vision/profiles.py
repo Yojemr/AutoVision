@@ -20,6 +20,7 @@ PROFILE_ENV = "AUTOVISION_MODEL_PROFILE"
 DEFAULT_PROFILE = "lite"
 PROFILE_NAMES = ("lite", "full")
 DEFAULT_WEIGHTS_DIR = Path(__file__).resolve().parents[2] / "weights"
+DEFAULT_MIN_LEGEND_CONFIDENCE = 0.55
 TRUTHY = frozenset({"1", "true", "yes", "si", "sí", "on"})
 
 
@@ -63,6 +64,7 @@ class Profile:
     ambiguity_iou: float
     plate_fraction: float = 0.72
     notes: str = ""
+    min_legend_confidence: float = DEFAULT_MIN_LEGEND_CONFIDENCE
 
 
 _LITE = Profile(
@@ -103,6 +105,7 @@ _FULL = Profile(
     legend_min_height=128,
     legend_max_height=160,
     min_ocr_confidence=0.60,
+    min_legend_confidence=0.60,
     ambiguity_margin=0.15,
     ambiguity_iou=0.30,
     notes=(

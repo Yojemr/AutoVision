@@ -20,6 +20,7 @@ from .municipalities import (
 )
 from .ocr import LEGEND_ALLOWLIST, TextLine, TextRecognizer
 from .preprocess import prepare_legend_crop
+from .profiles import DEFAULT_MIN_LEGEND_CONFIDENCE
 from .text import normalize_name
 
 READ = "read"
@@ -31,6 +32,7 @@ REASON_EMPTY = "sin_texto_inferior"
 REASON_SHORT = "recorte_inferior_insuficiente"
 REASON_UNKNOWN = "localidad_no_reconocida"
 REASON_READ = "localidad_reconocida"
+REASON_LOW_CONFIDENCE = "leyenda_baja_confianza"
 
 MIN_FUZZY_LENGTH = 5
 FUZZY_THRESHOLD = 0.86
@@ -138,6 +140,7 @@ def read_legend(
     fraction: float,
     min_height: int,
     max_height: int | None = None,
+    min_confidence: float = DEFAULT_MIN_LEGEND_CONFIDENCE,
 ) -> LegendReading:
     """Recorta la franja inferior, la lee y clasifica su contenido."""
 
@@ -157,6 +160,13 @@ def read_legend(
         return LegendReading(status=MISSING, reason=REASON_EMPTY)
 
     match = recognize_municipality(text)
+    if match.name is not None and (confidence is None or confidence < min_confidence):
+        return LegendReading(
+            text=text.upper(),
+            status=UNDETERMINED,
+            confidence=confidence,
+            reason=REASON_LOW_CONFIDENCE,
+        )
     return LegendReading(
         text=text.upper(),
         municipality=match.name,
