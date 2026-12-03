@@ -31,6 +31,7 @@ REASON_COLOMBIA = "leyenda_colombia"
 REASON_EMPTY = "sin_texto_inferior"
 REASON_SHORT = "recorte_inferior_insuficiente"
 REASON_UNKNOWN = "localidad_no_reconocida"
+REASON_AMBIGUOUS = "varias_localidades_reconocidas"
 REASON_READ = "localidad_reconocida"
 REASON_LOW_CONFIDENCE = "leyenda_baja_confianza"
 
@@ -71,14 +72,24 @@ def _tokens(text: str) -> list[str]:
 
 
 def _lookup_ngrams(tokens: list[str]) -> MunicipalityMatch | None:
-    """Busca el nombre más largo que aparezca en el texto leído."""
+    """Reconoce nombres y alias completos en segmentos consecutivos de la leyenda."""
 
-    for size in range(min(5, len(tokens)), 0, -1):
-        for start in range(len(tokens) - size + 1):
-            candidate = " ".join(tokens[start : start + size])
-            name = MUNICIPALITY_INDEX.get(candidate)
+    matches: set[str] = set()
+    start = 0
+    while start < len(tokens):
+        for end in range(min(start + 5, len(tokens)), start, -1):
+            name = MUNICIPALITY_INDEX.get(" ".join(tokens[start:end]))
             if name is not None:
-                return MunicipalityMatch(name, READ, 1.0, REASON_READ)
+                matches.add(name)
+                start = end
+                break
+        else:
+            start += 1
+
+    if len(matches) > 1:
+        return MunicipalityMatch(None, UNDETERMINED, None, REASON_AMBIGUOUS)
+    if matches:
+        return MunicipalityMatch(matches.pop(), READ, 1.0, REASON_READ)
     return None
 
 
