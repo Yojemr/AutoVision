@@ -3,13 +3,12 @@ import sys
 from types import SimpleNamespace
 
 import pytest
-from PIL import Image
-
 from app.vision.detector import Detection
 from app.vision.ocr import TextLine
 from app.vision.preprocess import BBox
 from app.vision.profiles import VisionSettings, load_profile
 from app.vision.reader import PlateReader, select_detection
+from PIL import Image
 
 
 class LegendOcr:
@@ -89,7 +88,8 @@ def test_duplicate_detection_preserves_ambiguity_of_comparable_plates(
     assert selected is (None if ambiguous else primary)
 
 
-def test_end_to_end_metrics_include_labelled_scan_failures(tmp_path):
+@pytest.mark.parametrize("with_bbox", [False, True], ids=["unboxed", "mixed-labels"])
+def test_end_to_end_metrics_include_labelled_scan_failures(tmp_path, with_bbox):
     from app.vision.evaluation import _summary, evaluate
 
     box = BBox(30, 35, 150, 90)
@@ -111,6 +111,8 @@ def test_end_to_end_metrics_include_labelled_scan_failures(tmp_path):
         }
         for name in ("found.png", "missed.png")
     ]
+    if with_bbox:
+        labels[1]["bbox"] = [30, 35, 150, 90]
     labels.append({"file": "missed.png"})
 
     rows = evaluate(labels, tmp_path, reader, mode="fotograma completo")
@@ -130,13 +132,22 @@ def test_end_to_end_metrics_include_labelled_scan_failures(tmp_path):
 
 
 @pytest.mark.parametrize("use_bbox", [True, False], ids=["crop", "full-frame"])
-@pytest.mark.parametrize("allow_download", [False, True], ids=["offline", "default"])
+@pytest.mark.parametrize(
+    ("env_download", "no_download", "allow_download"),
+    [(None, False, True), ("true", True, False), ("false", False, False)],
+    ids=["default", "flag", "environment"],
+)
 def test_evaluation_applies_download_policy(
-    tmp_path, monkeypatch, use_bbox, allow_download
+    tmp_path, monkeypatch, use_bbox, env_download, no_download, allow_download
 ):
     from app.vision import evaluation
     from app.vision import reader as reader_module
     from app.vision.errors import ProfileError
+
+    monkeypatch.setenv("AUTOVISION_MODEL_PROFILE", "lite")
+    monkeypatch.delenv("AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD", raising=False)
+    if env_download is not None:
+        monkeypatch.setenv("AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD", env_download)
 
     sample = {"file": "sample.png", "plate": "ABC123"}
     if use_bbox:
@@ -167,7 +178,7 @@ def test_evaluation_applies_download_policy(
         "--weights-dir",
         str(model_dir),
     ]
-    if not allow_download:
+    if no_download:
         args.append("--no-download")
 
     with pytest.raises(ProfileError, match="modelo OCR ausente"):
@@ -175,3 +186,44 @@ def test_evaluation_applies_download_policy(
 
     assert detector_policies == ([] if use_bbox else [allow_download])
     assert ocr_policies == [allow_download]
+
+
+@pytest.mark.parametrize("use_cli_overrides", [False, True], ids=["env", "cli"])
+def test_evaluation_preserves_environment_settings(tmp_path, monkeypatch, use_cli_overrides):
+    from app.vision import evaluation
+    from app.vision.errors import ProfileError
+
+    labels = tmp_path / "labels.json"
+    labels.write_text(json.dumps([{"file": "sample.png"}]), encoding="utf-8")
+    env_weights = tmp_path / "env-models"
+    cli_weights = tmp_path / "cli-models"
+    monkeypatch.setenv("AUTOVISION_MODEL_PROFILE", "full")
+    monkeypatch.setenv("AUTOVISION_WEIGHTS_DIR", str(env_weights))
+    monkeypatch.setenv("AUTOVISION_OCR_LANGS", "es,en")
+    for profile in ("lite", "full"):
+        monkeypatch.setenv(
+            f"AUTOVISION_WEIGHTS_{profile.upper()}_URL", f"https://example.invalid/{profile}.pt"
+        )
+        monkeypatch.setenv(f"AUTOVISION_WEIGHTS_{profile.upper()}_SHA256", "a" * 64)
+
+    received = []
+
+    def capture_settings(settings):
+        received.append(settings)
+        raise ProfileError("inicio simulado")
+
+    monkeypatch.setattr(evaluation, "create_reader", capture_settings)
+    args = ["--images", str(tmp_path), "--labels", str(labels)]
+    if use_cli_overrides:
+        args.extend(["--profile", "lite", "--weights-dir", str(cli_weights)])
+
+    with pytest.raises(ProfileError, match="inicio simulado"):
+        evaluation.main(args)
+
+    settings, = received
+    expected_profile = "lite" if use_cli_overrides else "full"
+    assert settings.profile == expected_profile
+    assert settings.weights_dir == (cli_weights if use_cli_overrides else env_weights)
+    assert settings.ocr_langs == ("es", "en")
+    assert settings.weights_url == f"https://example.invalid/{expected_profile}.pt"
+    assert settings.weights_sha256 == "a" * 64

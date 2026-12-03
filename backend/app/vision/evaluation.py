@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import statistics
 import sys
@@ -41,6 +42,8 @@ from app.vision.reader import PlateReader, create_reader
 from app.vision.text import normalize_name
 
 INDETERMINATE = "indeterminado"
+MODE_LABELLED_CROP = "recorte etiquetado"
+MODE_FULL_FRAME = "fotograma completo"
 
 
 class _UnusedDetector:
@@ -161,6 +164,7 @@ def evaluate(
     *,
     mode: str,
 ) -> list[dict[str, Any]]:
+    use_bboxes = mode == MODE_LABELLED_CROP
     rows: list[dict[str, Any]] = []
     for sample in labels:
         path = images_dir / sample["file"]
@@ -178,7 +182,9 @@ def evaluate(
         try:
             with Image.open(path) as opened:
                 image = opened.convert("RGB")
-            bbox = _bbox_of(sample)
+            bbox = _bbox_of(sample) if use_bboxes else None
+            if use_bboxes and bbox is None:
+                raise ValueError(f"Falta bbox en {sample['file']} para evaluar el recorte.")
             started = time.perf_counter()
             result = (
                 reader.read_region(image, bbox)
@@ -389,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     labels = _load_labels(args.labels)
-    env = {}
+    env = os.environ.copy()
     if args.profile:
         env["AUTOVISION_MODEL_PROFILE"] = args.profile
     if args.weights_dir:
@@ -400,7 +406,7 @@ def main(argv: list[str] | None = None) -> int:
     profile = load_profile(settings)
 
     use_bboxes = all(_bbox_of(sample) is not None for sample in labels)
-    mode = "recorte etiquetado" if use_bboxes else "fotograma completo"
+    mode = MODE_LABELLED_CROP if use_bboxes else MODE_FULL_FRAME
     load_ms: dict[str, float] = {}
 
     if use_bboxes:

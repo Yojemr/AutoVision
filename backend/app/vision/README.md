@@ -238,7 +238,10 @@ python -m app.vision.evaluation \
 aciertos de leyenda y servicio separando casos claros e indeterminados, latencia
 por percentiles, tiempo de carga en frío, memoria máxima y la procedencia del
 modelo. Si todas las etiquetas traen `bbox`, evalúa los recortes sin cargar el
-detector; si falta alguna, carga el detector y procesa el fotograma completo.
+detector. Si falta `bbox` en alguna, aplica detección a todos los fotogramas,
+incluidos los que tienen `bbox`.
+Las opciones `--profile` y `--weights-dir` tienen prioridad sobre las variables
+de entorno correspondientes.
 Con `--no-download`, los modelos que requiere la evaluación deben estar
 disponibles localmente.
 
