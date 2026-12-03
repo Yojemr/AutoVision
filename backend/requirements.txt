@@ -9,9 +9,17 @@ ultralytics-opencv-headless
 easyocr
 torch
 torchvision
-opencv-python-headless
 numpy
 Pillow
+
+# OCR del perfil full (PaddleOCR en CPU)
+paddlepaddle==2.6.2
+paddleocr==2.10.0
+setuptools
+
+# Variantes headless al final: PaddleOCR arrastra las de escritorio.
+opencv-python-headless
+opencv-contrib-python-headless
 
 # Persistencia y fechas
 SQLAlchemy
