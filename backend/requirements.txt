@@ -1,22 +1,22 @@
 # API y configuracion
-fastapi
-uvicorn
-python-multipart
-pydantic-settings
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+pydantic-settings>=2.2
+
+# Base de datos (SQLite local; PostgreSQL en Render)
+sqlalchemy>=2.0
+psycopg[binary]>=3.1
+tzdata
 
 # Vision artificial y OCR
+# (torch y torchvision llegan como dependencia; en Render se instalan antes en version CPU, ver render.yaml)
 ultralytics-opencv-headless
-easyocr
-torch
-torchvision
+easyocr>=1.7
+huggingface_hub>=0.23
 opencv-python-headless
 numpy
 Pillow
-
-# Persistencia y fechas
-SQLAlchemy
-psycopg[binary]
-tzdata
 
 # Pruebas y calidad
 pytest
