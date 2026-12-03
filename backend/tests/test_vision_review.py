@@ -57,3 +57,43 @@ def test_duplicate_detection_preserves_ambiguity_of_comparable_plates(confidence
     )
 
     assert selected is (None if ambiguous else primary)
+
+
+def test_end_to_end_metrics_include_labelled_scan_failures(tmp_path):
+    from app.vision.evaluation import _summary, evaluate
+
+    box = BBox(30, 35, 150, 90)
+    detection = Detection(box, 0.91)
+
+    def detect(image):
+        return [detection] if image.getpixel((0, 0)) == (238, 238, 238) else []
+
+    profile = load_profile(VisionSettings(profile="lite"))
+    reader = PlateReader(profile, SimpleNamespace(detect=detect), LegendOcr(0.95))
+    Image.new("RGB", (420, 240), (238, 238, 238)).save(tmp_path / "found.png")
+    Image.new("RGB", (420, 240), "black").save(tmp_path / "missed.png")
+    labels = [
+        {
+            "file": name,
+            "plate": "ABC123",
+            "municipality": "Bogotá D.C.",
+            "service": "publico",
+        }
+        for name in ("found.png", "missed.png")
+    ]
+    labels.append({"file": "missed.png"})
+
+    rows = evaluate(labels, tmp_path, reader, mode="fotograma completo")
+    summary = _summary(rows, {}, profile.name)
+
+    assert summary["errors"] == 2
+    assert summary["plate"] == {
+        "evaluated": 2,
+        "exact": 1,
+        "accuracy": 0.5,
+        "mean_cer": 0.5,
+    }
+    for metric in ("legend", "service"):
+        assert summary[metric]["evaluated"] == 2
+        assert summary[metric]["accuracy"] == 0.5
+    assert summary["latency_ms"]["mean"] == rows[0]["latency_ms"]

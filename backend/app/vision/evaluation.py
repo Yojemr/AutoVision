@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import json
 import platform
-import resource
 import statistics
 import sys
 import time
@@ -106,6 +105,16 @@ def _percentile(values: list[float], fraction: float) -> float:
     return round(ordered[index], 2)
 
 
+def _peak_rss_mb() -> float | None:
+    try:
+        import resource
+    except ImportError:
+        return None
+
+    divisor = 1024**2 if sys.platform == "darwin" else 1024
+    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / divisor, 1)
+
+
 def _versions() -> dict[str, str]:
     versions = {"python": platform.python_version()}
     for name in ("torch", "easyocr", "ultralytics", "numpy", "PIL"):
@@ -187,10 +196,8 @@ def evaluate(
             row["error"] = str(exc)
             row["exact_match"] = False if plate_scored else None
             row["cer"] = 1.0 if plate_scored else None
-            row["legend_ok"] = (
-                None if "municipality" not in sample else sample["municipality"] is None
-            )
-            row["service_ok"] = _service_ok(sample.get("service"), "")
+            row["legend_ok"] = False if "municipality" in sample else None
+            row["service_ok"] = False if sample.get("service") is not None else None
         rows.append(row)
     return rows
 
@@ -199,11 +206,11 @@ def _summary(
     rows: list[dict[str, Any]], load_ms: dict[str, float], profile_name: str
 ) -> dict[str, Any]:
     valid = [row for row in rows if "error" not in row]
-    plate_rows = [row for row in valid if row.get("plate_scored")]
+    plate_rows = [row for row in rows if row.get("plate_scored")]
     exact = sum(1 for row in plate_rows if row["exact_match"])
     latencies = [row["latency_ms"] for row in valid]
-    legend_rows = [row for row in valid if row["legend_ok"] is not None]
-    service_rows = [row for row in valid if row["service_ok"] is not None]
+    legend_rows = [row for row in rows if row.get("legend_ok") is not None]
+    service_rows = [row for row in rows if row.get("service_ok") is not None]
     indeterminate = [
         row for row in service_rows if row["expected_service"] == INDETERMINATE
     ]
@@ -255,9 +262,7 @@ def _summary(
             "max": round(max(latencies), 2) if latencies else None,
         },
         "load_ms": {key: round(value, 2) for key, value in load_ms.items()},
-        "peak_rss_mb": round(
-            resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1
-        ),
+        "peak_rss_mb": _peak_rss_mb(),
     }
 
 
@@ -267,6 +272,8 @@ def _markdown(report: dict[str, Any], rows: list[dict[str, Any]]) -> str:
     legend = summary["legend"]
     service = summary["service"]
     latency = summary["latency_ms"]
+    peak_rss = summary["peak_rss_mb"]
+    peak_rss_label = f"{_fmt(peak_rss)} MB" if peak_rss is not None else "—"
     lines = [
         f"# Evaluación del perfil `{summary['profile']}`",
         "",
@@ -307,7 +314,7 @@ def _markdown(report: dict[str, Any], rows: list[dict[str, Any]]) -> str:
         "| Carga | ms |",
         "| --- | --- |",
         *[f"| {name} | {_fmt(value)} |" for name, value in summary["load_ms"].items()],
-        f"| Memoria máxima del proceso | {summary['peak_rss_mb']} MB |",
+        f"| Memoria máxima del proceso | {peak_rss_label} |",
         "",
         "## Detalle por muestra",
         "",
