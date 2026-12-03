@@ -208,6 +208,7 @@ def load_profile(settings: VisionSettings | None = None) -> Profile:
         langs=config.ocr_langs,
         gpu=config.ocr_gpu,
         model_dir=config.weights_dir / "easyocr",
+        download_enabled=base.ocr.download_enabled and config.allow_weights_download,
     )
     detector = replace(base.detector, weights=weights)
     return replace(base, detector=detector, ocr=ocr)

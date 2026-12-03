@@ -1,3 +1,5 @@
+import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -97,3 +99,48 @@ def test_end_to_end_metrics_include_labelled_scan_failures(tmp_path):
         assert summary[metric]["evaluated"] == 2
         assert summary[metric]["accuracy"] == 0.5
     assert summary["latency_ms"]["mean"] == rows[0]["latency_ms"]
+
+
+@pytest.mark.parametrize("use_bbox", [True, False], ids=["crop", "full-frame"])
+@pytest.mark.parametrize("allow_download", [False, True], ids=["offline", "default"])
+def test_evaluation_applies_download_policy(
+    tmp_path, monkeypatch, use_bbox, allow_download
+):
+    from app.vision import evaluation
+    from app.vision import reader as reader_module
+    from app.vision.errors import ProfileError
+
+    sample = {"file": "sample.png", "plate": "ABC123"}
+    if use_bbox:
+        sample["bbox"] = [30, 35, 150, 90]
+    labels = tmp_path / "labels.json"
+    labels.write_text(json.dumps([sample]), encoding="utf-8")
+    model_dir = tmp_path / "models"
+    detector_policies = []
+    ocr_policies = []
+
+    def cached_detector(ref, directory, *, allow_download):
+        detector_policies.append(allow_download)
+        return directory / ref.filename
+
+    def missing_ocr(langs, *, download_enabled, **kwargs):
+        ocr_policies.append(download_enabled)
+        raise FileNotFoundError("modelo OCR ausente")
+
+    monkeypatch.setattr(reader_module, "ensure_weights", cached_detector)
+    monkeypatch.setattr(reader_module, "YoloPlateDetector", lambda *_: object())
+    monkeypatch.setitem(sys.modules, "easyocr", SimpleNamespace(Reader=missing_ocr))
+
+    args = [
+        "--images", str(tmp_path),
+        "--labels", str(labels),
+        "--weights-dir", str(model_dir),
+    ]
+    if not allow_download:
+        args.append("--no-download")
+
+    with pytest.raises(ProfileError, match="modelo OCR ausente"):
+        evaluation.main(args)
+
+    assert detector_policies == ([] if use_bbox else [allow_download])
+    assert ocr_policies == [allow_download]

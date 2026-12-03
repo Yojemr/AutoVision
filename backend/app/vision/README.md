@@ -155,7 +155,7 @@ prepara etiquetas sin `bbox` y ejecuta el mismo script en modo
 | `AUTOVISION_WEIGHTS_DIR` | `backend/weights` | Carpeta local de pesos y modelos de OCR. |
 | `AUTOVISION_WEIGHTS_LITE_URL` / `_SHA256` | vacío | Sustituye el artefacto del perfil `lite`; ambas variables son obligatorias juntas. |
 | `AUTOVISION_WEIGHTS_FULL_URL` / `_SHA256` | vacío | Sustituye el artefacto del perfil `full`. |
-| `AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD` | `true` | Permite descargar pesos ausentes al arrancar. |
+| `AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD` | `true` | Permite descargar pesos del detector y modelos de EasyOCR ausentes al arrancar. |
 | `AUTOVISION_MAX_UPLOAD_BYTES` | `8388608` | Tamaño máximo del fotograma (8 MiB). |
 | `AUTOVISION_MAX_IMAGE_PIXELS` | `16000000` | Píxeles máximos antes de inferir. |
 | `AUTOVISION_OCR_LANGS` | `en` | Idiomas de EasyOCR separados por coma. |
@@ -198,6 +198,8 @@ aciertos de leyenda y servicio separando casos claros e indeterminados, latencia
 por percentiles, tiempo de carga en frío, memoria máxima y la procedencia del
 modelo. Si todas las etiquetas traen `bbox`, evalúa los recortes sin cargar el
 detector; si falta alguna, carga el detector y procesa el fotograma completo.
+Con `--no-download`, los modelos que requiere la evaluación deben estar
+disponibles localmente.
 
 ### Validación con fotografías reales (local)
 
