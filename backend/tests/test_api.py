@@ -1,20 +1,18 @@
 """Pruebas de la API (sin modelos de visión). Se ejecutan con: pytest"""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from threading import Barrier
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.config import Settings, get_settings
 from app.db import SessionLocal
 from app.main import app
 from app.parking.models import ParkingVisit
 from app.parking.repository import ParkingRepository, PlacaYaActiva
 from app.parking.seed import sembrar_demo
+from fastapi.testclient import TestClient
 
 BASE = "/api/v1/parking"
-UTC = timezone.utc
-
 
 @pytest.fixture
 def client():
@@ -116,6 +114,46 @@ def test_concurrencia_solo_una_visita_abierta_por_placa():
     assert resultados.count("ok") == 1 and resultados.count("duplicada") == 7
 
 
+def test_salidas_concurrentes_conservan_la_primera_hora(monkeypatch):
+    instante = datetime(2026, 12, 3, 15, tzinfo=UTC)
+    with SessionLocal() as sesion:
+        visita = ParkingVisit(placa="KLM456", ingreso=instante)
+        sesion.add(visita)
+        sesion.commit()
+        visit_id = visita.id
+
+    horas = [instante + timedelta(seconds=10), instante + timedelta(seconds=20)]
+    reloj = iter(horas)
+    monkeypatch.setattr("app.parking.repository.ahora_utc", lambda: next(reloj))
+    barrera = Barrier(2, timeout=5)
+
+    def cerrar():
+        with SessionLocal() as sesion:
+            visita = sesion.get(ParkingVisit, visit_id)
+            assert visita.salida is None
+            barrera.wait()
+            return ParkingRepository(sesion).registrar_salida(visit_id).salida
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        solicitudes = [pool.submit(cerrar) for _ in range(2)]
+        salidas = [solicitud.result() for solicitud in solicitudes]
+
+    with SessionLocal() as sesion:
+        guardada = sesion.get(ParkingVisit, visit_id).salida
+    assert guardada in horas
+    assert salidas == [guardada, guardada]
+
+
+def test_cierre_no_precede_al_ingreso(monkeypatch):
+    instante = datetime(2026, 12, 3, 15, tzinfo=UTC)
+    monkeypatch.setattr("app.parking.repository.ahora_utc", lambda: instante - timedelta(seconds=1))
+    with SessionLocal() as sesion:
+        visita = ParkingVisit(placa="KLM456", ingreso=instante)
+        sesion.add(visita)
+        sesion.commit()
+        assert ParkingRepository(sesion).registrar_salida(visita.id).salida == instante
+
+
 # ---------- permisos ----------
 def test_permisos_por_rol(client, con_auth):
     assert client.get(f"{BASE}/active").status_code == 401                              # sin token
@@ -128,13 +166,12 @@ def test_permisos_por_rol(client, con_auth):
 
 
 def test_arranque_falla_si_auth_activa_sin_tokens(monkeypatch):
-    import app.main as main
+    from app import main
 
     monkeypatch.setattr(main.settings, "auth_enabled", True)
     monkeypatch.setattr(main.settings, "operator_token", "")
-    with pytest.raises(RuntimeError):
-        with TestClient(app):
-            pass
+    with pytest.raises(RuntimeError), TestClient(app):
+        pass
 
 
 # ---------- padrón ----------

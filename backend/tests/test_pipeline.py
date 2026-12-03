@@ -1,67 +1,129 @@
-"""Flujo de escaneo con detector y OCR falsos (no necesita modelos ni EasyOCR)."""
-import cv2
-import numpy as np
+"""Contrato HTTP del escaneo con el lector de visión y motores simulados."""
+
+from base64 import b64decode
+from io import BytesIO
+from unittest.mock import Mock
+
 import pytest
+from app.main import app, settings
+from app.vision import (
+    Detection,
+    PlateReader,
+    TextLine,
+    VisionSettings,
+    WeightsError,
+    load_profile,
+)
+from app.vision.preprocess import BBox
+from fastapi.testclient import TestClient
+from PIL import Image
 
-from app.vision.errors import LecturaNoConcluyente, PlacaNoDetectada
-from app.vision.pipeline import LectorPlacas
-
-
-class DetectorFalso:
-    def __init__(self, resultado):
-        self.resultado = resultado
-
-    def detectar(self, imagen):
-        return self.resultado
-
-
-class OCRFalso:
-    def __init__(self, placa, confianza, leyenda=""):
-        self.placa, self.confianza, self.leyenda = placa, confianza, leyenda
-
-    def leer_placa(self, recorte):
-        return self.placa, self.confianza
-
-    def leer_leyenda(self, recorte):
-        return self.leyenda
+PARKING = "/api/v1/parking"
+PLATE_BOX = BBox(10, 10, 190, 90)
 
 
-def crear_lector(deteccion, ocr):
-    lector = LectorPlacas.__new__(LectorPlacas)  # sin cargar modelos reales
-    lector.detector = DetectorFalso(deteccion)
-    lector.ocr = ocr
-    return lector
+@pytest.fixture
+def escaner():
+    config = VisionSettings(max_upload_bytes=4096)
+    detector = Mock()
+    detector.detect.return_value = [Detection(PLATE_BOX, 0.82)]
+    ocr = Mock()
+    ocr.read.side_effect = lambda image, *, allowlist, context: [
+        TextLine("MEDELLIN", 0.96) if context == "legend" else TextLine("KLM456", 0.91)
+    ]
+    with TestClient(app) as client:
+        app.state.lector = PlateReader(load_profile(config), detector, ocr, settings=config)
+        yield client, detector, ocr
 
 
-def imagen_jpeg():
-    """Foto sintética amarilla de 100x200 (como bytes JPEG)."""
-    img = np.full((100, 200, 3), (0, 215, 255), np.uint8)
-    return cv2.imencode(".jpg", img)[1].tobytes()
+def imagen_png():
+    with BytesIO() as archivo:
+        Image.new("RGB", (200, 100), (255, 215, 0)).save(archivo, format="PNG")
+        return archivo.getvalue()
 
 
-def test_deteccion_normal():
-    lector = crear_lector((10, 10, 190, 90, 0.9), OCRFalso("KLM456", 0.9, "MEDELLIN"))
-    r = lector.escanear(imagen_jpeg())
-    assert r.placa == "KLM456" and not r.necesita_revision
-    assert r.leyenda.municipio == "Medellín"
+def escanear(client, datos, tipo="image/png"):
+    return client.post(f"{PARKING}/scan-plate", files={"file": ("placa.png", datos, tipo)})
 
 
-def test_primer_plano_sin_deteccion_se_lee_por_respaldo_y_pide_revision():
-    lector = crear_lector(None, OCRFalso("OMG650", 0.9))
-    r = lector.escanear(imagen_jpeg())
-    assert r.placa == "OMG650"
-    assert r.necesita_revision            # no la detectó el modelo: el operario debe revisar
-    assert r.confianza_deteccion == 0.0
+def test_escaneo_devuelve_lectura_y_recorte_sin_crear_visitas(escaner):
+    client, _, _ = escaner
+    respuesta = escanear(client, imagen_png())
+    assert respuesta.status_code == 200
+    lectura = respuesta.json()
+    assert lectura["plate"] == "KLM456"
+    assert lectura["vehicle_type"] == "unknown"
+    assert lectura["confidence"] == 0.91
+    assert lectura["detection_confidence"] == 0.82
+    assert lectura["needs_review"] is False
+    assert lectura["legend"] == {"status": "determined", "text": "MEDELLIN", "municipality": "Medellín"}
+    assert lectura["service"]["status"] == "undetermined"
+    assert lectura["service"]["source"] == "visual_estimate"
+    x1, y1, x2, y2 = lectura["bbox"]
+    with Image.open(BytesIO(b64decode(lectura["plate_image"]))) as recorte:
+        assert recorte.format == "JPEG"
+        assert recorte.size == (x2 - x1, y2 - y1)
+    assert client.get(f"{PARKING}/active").json() == []
 
 
-def test_foto_sin_placa_sigue_siendo_no_detectada():
-    # Sin detección y el OCR no obtiene nada con formato de placa
-    with pytest.raises(PlacaNoDetectada):
-        crear_lector(None, OCRFalso("COLOMBIA", 0.9)).escanear(imagen_jpeg())
-    with pytest.raises(PlacaNoDetectada):
-        crear_lector(None, OCRFalso("", 0.0)).escanear(imagen_jpeg())
+@pytest.mark.parametrize("datos", [b"", b"archivo corrupto"], ids=["vacia", "corrupta"])
+def test_imagen_invalida_devuelve_400_sin_inferir(escaner, datos):
+    client, detector, ocr = escaner
+    respuesta = escanear(client, datos)
+    assert respuesta.status_code == 400
+    assert respuesta.json()["detail"]["code"] == "INVALID_IMAGE"
+    detector.detect.assert_not_called()
+    ocr.read.assert_not_called()
 
 
-def test_placa_detectada_pero_sin_texto():
-    with pytest.raises(LecturaNoConcluyente):
-        crear_lector((10, 10, 190, 90, 0.9), OCRFalso("", 0.0)).escanear(imagen_jpeg())
+@pytest.mark.parametrize(
+    ("datos", "mime", "estado", "codigo"),
+    [
+        (b"x", "text/plain", 415, "UNSUPPORTED_MEDIA_TYPE"),
+        (b"x" * 4097, "image/png", 413, "IMAGE_TOO_LARGE"),
+    ],
+    ids=["formato", "tamano"],
+)
+def test_rechazo_antes_de_detectar(escaner, datos, mime, estado, codigo):
+    client, detector, _ = escaner
+    respuesta = escanear(client, datos, mime)
+    assert respuesta.status_code == estado
+    assert respuesta.json()["detail"]["code"] == codigo
+    detector.detect.assert_not_called()
+
+
+def test_fotograma_sin_deteccion_no_se_acepta_aunque_el_ocr_pudiera_leerlo(escaner):
+    client, detector, ocr = escaner
+    detector.detect.return_value = []
+    respuesta = escanear(client, imagen_png())
+    assert respuesta.status_code == 422
+    assert respuesta.json()["detail"]["code"] == "PLATE_NOT_FOUND"
+    ocr.read.assert_not_called()
+
+
+def test_placa_sin_texto_devuelve_lectura_no_concluyente(escaner):
+    client, _, ocr = escaner
+    ocr.read.side_effect = None
+    ocr.read.return_value = []
+    respuesta = escanear(client, imagen_png())
+    assert respuesta.status_code == 422
+    assert respuesta.json()["detail"]["code"] == "OCR_INCONCLUSIVE"
+
+
+def test_lectura_dudosa_permanece_editable(escaner):
+    client, _, ocr = escaner
+    ocr.read.side_effect = None
+    ocr.read.return_value = [TextLine("KLM456", 0.30)]
+    respuesta = escanear(client, imagen_png())
+    assert respuesta.status_code == 200
+    assert respuesta.json()["needs_review"] is True
+
+
+def test_arranque_con_modelos_exige_pesos_validos(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "load_models", True)
+    monkeypatch.setenv("AUTOVISION_MODEL_PROFILE", "lite")
+    monkeypatch.setenv("AUTOVISION_WEIGHTS_DIR", str(tmp_path))
+    monkeypatch.setenv("AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD", "false")
+
+    with pytest.raises(WeightsError), TestClient(app):
+        pass

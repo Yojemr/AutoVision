@@ -5,6 +5,7 @@ Ejemplo: AUTOVISION_MODEL_PROFILE=lite
 """
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,17 +32,10 @@ class Settings(BaseSettings):
     admin_token: str = ""      # además: ver nombre/relación del padrón y el reporte de uso
 
     # ---------- Modelos de visión ----------
-    model_profile: str = "lite"            # "lite" | "full" (ver app/vision/profiles.py)
     load_models: bool = True               # false = arrancar sin modelos (pruebas y desarrollo de la API)
-    require_weights: bool = False          # true = si faltan los pesos del detector, el arranque falla
-    plate_weights_path: str = "weights/plate_detector.pt"
-    plate_weights_repo: str = ""           # repo de Hugging Face (fuente aprobada) si el archivo no existe
-    plate_weights_file: str = ""
-    plate_weights_source: str = ""         # procedencia y versión de los pesos (se registra al arrancar)
-    plate_weights_license: str = ""        # condiciones de uso de los pesos (se registra al arrancar)
 
     # ---------- Límites de la imagen ----------
-    max_image_mb: int = 5
+    max_image_mb: int = Field(default=5, gt=0)
 
     @property
     def cors_origins_list(self) -> list[str]:

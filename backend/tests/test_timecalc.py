@@ -1,9 +1,12 @@
 """Fórmulas de tiempo: visitas abiertas, cerradas y que cruzan el inicio o el fin del periodo."""
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 
-from app.parking.timecalc import a_bogota, a_utc, duracion_segundos, solapamiento_segundos
-
-UTC = timezone.utc
+from app.parking.timecalc import (
+    a_bogota,
+    a_utc,
+    duracion_segundos,
+    solapamiento_segundos,
+)
 
 
 def t(h, m=0, dia=1):

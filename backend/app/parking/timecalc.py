@@ -6,14 +6,14 @@ Reglas de AGENTS.md:
 - Duración de visita cerrada = salida - ingreso.
 - Uso acumulado en [inicio, fin) = suma de la parte de cada visita CERRADA que se solapa con el periodo.
 """
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 BOGOTA = ZoneInfo("America/Bogota")
 
 
 def ahora_utc() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def a_bogota(fecha: datetime | None) -> datetime | None:
@@ -25,7 +25,7 @@ def a_utc(fecha: datetime) -> datetime:
     """Convierte a UTC. Una fecha SIN zona horaria se interpreta como hora de Bogotá."""
     if fecha.tzinfo is None:
         fecha = fecha.replace(tzinfo=BOGOTA)
-    return fecha.astimezone(timezone.utc)
+    return fecha.astimezone(UTC)
 
 
 def duracion_segundos(ingreso: datetime, salida: datetime | None, ahora: datetime) -> int:

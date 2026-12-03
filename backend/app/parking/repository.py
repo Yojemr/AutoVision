@@ -1,7 +1,7 @@
 """Operaciones sobre visitas y padrón. Toda la lógica de estado vive aquí (no en las rutas)."""
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import case, literal, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -43,13 +43,17 @@ class ParkingRepository:
         return list(self.session.scalars(consulta))
 
     def registrar_salida(self, visit_id: int) -> ParkingVisit:
-        visita = self.session.get(ParkingVisit, visit_id)
+        salida = literal(ahora_utc(), type_=ParkingVisit.ingreso.type)
+        self.session.execute(
+            update(ParkingVisit)
+            .where(ParkingVisit.id == visit_id, ParkingVisit.salida.is_(None))
+            .values(salida=case((ParkingVisit.ingreso > salida, ParkingVisit.ingreso), else_=salida))
+            .execution_options(synchronize_session=False)
+        )
+        self.session.commit()
+        visita = self.session.get(ParkingVisit, visit_id, populate_existing=True)
         if visita is None:
             raise VisitaNoEncontrada(visit_id)
-        # Si ya estaba cerrada se conserva la salida original (repetir la solicitud no la cambia)
-        if visita.salida is None:
-            visita.salida = max(ahora_utc(), visita.ingreso)  # la salida nunca precede al ingreso
-            self.session.commit()
         return visita
 
     # ---------- uso acumulado ----------
@@ -73,6 +77,6 @@ class ParkingRepository:
                 total += solapamiento_segundos(v.ingreso, v.salida, inicio, fin)
         return {
             "visits": cantidad,
-            "accumulated_seconds": int(round(total)),
+            "accumulated_seconds": round(total),
             "open_visit_seconds": permanencia_abierta,
         }

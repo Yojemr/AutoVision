@@ -26,20 +26,16 @@ services:
       - key: AUTOVISION_AUTH_ENABLED
         value: "true"
       - key: AUTOVISION_OPERATOR_TOKEN
-        generateValue: true    # Render lo genera; se copia al frontend
+        generateValue: true
       - key: AUTOVISION_ADMIN_TOKEN
         generateValue: true
       - key: AUTOVISION_SEED_DEMO
         value: "true"          # solo datos ficticios
       - key: AUTOVISION_MODEL_PROFILE
         value: lite
-      - key: AUTOVISION_REQUIRE_WEIGHTS
-        value: "true"          # sin pesos configurados, el despliegue informa el error de inicio
-      - key: AUTOVISION_PLATE_WEIGHTS_REPO
-        sync: false
-      - key: AUTOVISION_PLATE_WEIGHTS_FILE
-        sync: false
-      - key: AUTOVISION_PLATE_WEIGHTS_SOURCE
-        sync: false
-      - key: AUTOVISION_PLATE_WEIGHTS_LICENSE
-        sync: false
+      - key: AUTOVISION_LOAD_MODELS
+        value: "true"
+      - key: AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD
+        value: "true"
+      - key: AUTOVISION_OCR_GPU
+        value: "false"

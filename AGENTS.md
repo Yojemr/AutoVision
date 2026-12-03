@@ -161,6 +161,8 @@ La revisión de `main` requiere dos aprobaciones humanas vigentes. La de `develo
 
 ## Code Review Rules
 
+Redactar en español los resúmenes, los títulos de los hallazgos, las explicaciones y las sugerencias de las revisiones de Codex. Conservar los nombres de archivos, los identificadores de código y los mensajes de error citados en su forma original.
+
 1. Verificar que un escaneo jamás cree o cierre una visita. Solo la confirmación del operador produce el movimiento. Probar clic repetido, una placa ya activa y una salida repetida.
 2. Conservar compatibilidad de las tres rutas del taller y sus ejemplos. Un cambio en el contrato, las clases de vehículo o las decisiones de clasificación requiere revisión conjunta de backend, visión y frontend.
 3. Comprobar que las incertidumbres de OCR, municipio, tipo de servicio y clase de vehículo se conservan como tales. Probar recorte, reflejo, desenfoque y placa no detectada. La leyenda `COLOMBIA` no se registra como municipio. El fondo amarillo, por sí solo, no distingue particular de oficial.

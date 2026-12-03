@@ -1,5 +1,6 @@
 """Rutas ampliadas de AutoVision: consulta del padrón y uso acumulado por placa."""
-from datetime import datetime, timedelta
+from datetime import datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
@@ -31,8 +32,8 @@ ETIQUETAS = {"registered": "registrado", "not_registered": "no registrado", "ina
 )
 def consultar_padron(
     datos: LookupRequest,
-    rol: Rol = Depends(obtener_rol),
-    repo: ParkingRepository = Depends(get_repo),
+    rol: Annotated[Rol, Depends(obtener_rol)],
+    repo: Annotated[ParkingRepository, Depends(get_repo)],
 ) -> LookupResponse:
     registro = repo.buscar_registro(datos.plate)
     if registro is None:
@@ -67,10 +68,10 @@ def consultar_padron(
     dependencies=[Depends(requiere_admin)],
 )
 def uso_por_placa(
-    plate: str = Query(description="Placa a consultar.", examples=["KLM456"]),
-    start: datetime | None = Query(default=None, description="Inicio del periodo (incluido)."),
-    end: datetime | None = Query(default=None, description="Fin del periodo (excluido)."),
-    repo: ParkingRepository = Depends(get_repo),
+    plate: Annotated[str, Query(description="Placa a consultar.", examples=["KLM456"])],
+    repo: Annotated[ParkingRepository, Depends(get_repo)],
+    start: Annotated[datetime | None, Query(description="Inicio del periodo (incluido).")] = None,
+    end: Annotated[datetime | None, Query(description="Fin del periodo (excluido).")] = None,
 ) -> UsageResponse:
     placa = normalizar_placa(plate)
     if not es_placa_valida(placa):

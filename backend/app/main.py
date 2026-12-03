@@ -4,8 +4,11 @@ Local:   uvicorn app.main:app --reload --port 8000   (desde la carpeta backend/)
 Swagger: http://127.0.0.1:8000/docs
 """
 import logging
+import os
 from contextlib import asynccontextmanager
+from dataclasses import replace
 
+from dotenv import dotenv_values
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -37,10 +40,14 @@ async def lifespan(app: FastAPI):
     # 3) Modelos de visión: se cargan UNA vez, fuera de la ruta de escaneo
     app.state.lector = None
     if settings.load_models:
-        # Import tardío: con load_models=false no se carga torch (pruebas y desarrollo rápido)
-        from app.vision.pipeline import LectorPlacas
+        from app.vision import VisionSettings, create_reader
 
-        app.state.lector = LectorPlacas(settings)  # perfil desconocido o pesos inválidos => falla aquí
+        entorno = {nombre: valor for nombre, valor in dotenv_values(".env").items() if valor is not None}
+        entorno.update(os.environ)
+        vision = VisionSettings.from_env(entorno)
+        limite_api = settings.max_image_mb * 1024 * 1024
+        vision = replace(vision, max_upload_bytes=min(vision.max_upload_bytes, limite_api))
+        app.state.lector = create_reader(vision)
     yield
 
 

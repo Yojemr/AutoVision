@@ -11,7 +11,7 @@ os.environ["AUTOVISION_CORS_ORIGINS"] = "http://frontend.test"
 os.environ["AUTOVISION_SEED_DEMO"] = "false"
 os.environ["AUTOVISION_AUTH_ENABLED"] = "false"
 
-import pytest  # noqa: E402
+import pytest
 
 
 @pytest.fixture(autouse=True)

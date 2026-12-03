@@ -1,108 +1,128 @@
-"""Detección de la placa dentro del fotograma (YOLO con pesos específicos de placas)."""
+"""Detección de la región de la placa.
+
+El adaptador traduce la salida de Ultralytics a ``Detection`` con cajas en
+píxeles del fotograma original. Los modelos se importan de forma diferida para
+que las pruebas unitarias no necesiten torch ni ultralytics.
+"""
+
 from __future__ import annotations
 
-import hashlib
-import logging
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 import numpy as np
+from PIL import Image
 
-from app.vision.errors import PlacasAmbiguas
-from app.vision.profiles import PerfilModelo
+from .errors import ProfileError, WeightsError
+from .preprocess import BBox
+from .profiles import DetectorConfig
 
-if TYPE_CHECKING:
-    from app.config import Settings
-
-logger = logging.getLogger("autovision.detector")
-
-# (x1, y1, x2, y2, confianza)
-Deteccion = tuple[int, int, int, int, float]
+DEFAULT_DEVICE = "cpu"
+MIN_DETECTION_SIDE = 8
 
 
-def iou(a: tuple, b: tuple) -> float:
-    """Solapamiento entre dos cajas (x1, y1, x2, y2): 0 = separadas, 1 = idénticas."""
-    ancho = max(0, min(a[2], b[2]) - max(a[0], b[0]))
-    alto = max(0, min(a[3], b[3]) - max(a[1], b[1]))
-    interseccion = ancho * alto
-    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - interseccion
-    return interseccion / union if union else 0.0
+@dataclass(frozen=True)
+class Detection:
+    """Placa candidata dentro del fotograma."""
+
+    bbox: BBox
+    confidence: float
+    class_id: int = 0
+    class_name: str = ""
 
 
-def huella_sha256(ruta: Path) -> str:
-    """Huella del archivo de pesos, para dejar constancia de qué versión se cargó."""
-    h = hashlib.sha256()
-    with open(ruta, "rb") as f:
-        for bloque in iter(lambda: f.read(1 << 20), b""):
-            h.update(bloque)
-    return h.hexdigest()
+class PlateDetector(Protocol):
+    """Contrato mínimo del detector usado por el lector."""
+
+    def detect(self, image: Image.Image) -> list[Detection]:
+        """Devuelve las placas encontradas, de mayor a menor confianza."""
 
 
-class DetectorPlacas:
-    def __init__(self, perfil: PerfilModelo, settings: Settings) -> None:
-        self.perfil = perfil
-        self.modelo = None
-        ruta = self._resolver_pesos(settings)
-        if ruta is None:
-            if settings.require_weights:
-                raise RuntimeError("Faltan los pesos del detector (AUTOVISION_REQUIRE_WEIGHTS=true).")
-            logger.warning("Sin pesos de detector: se usará la imagen completa como recorte (solo desarrollo).")
-            return
+class YoloPlateDetector:
+    """Detector YOLOv8 ejecutado en CPU con los pesos del perfil."""
 
-        from ultralytics import YOLO  # import tardío: solo se carga si hay pesos
+    def __init__(
+        self,
+        config: DetectorConfig,
+        weights_path: Path,
+        *,
+        device: str = DEFAULT_DEVICE,
+    ) -> None:
+        if not Path(weights_path).is_file():
+            raise WeightsError(f"No existe el archivo de pesos {weights_path.name}.")
+        try:
+            from ultralytics import YOLO
+        except ImportError as exc:
+            raise ProfileError(
+                "Ultralytics no está instalado. Instala "
+                "backend/requirements.txt antes de iniciar el servicio."
+            ) from exc
 
-        self.modelo = YOLO(str(ruta))  # pesos inválidos => excepción => el servicio informa el error de inicio
-        # Registro de procedencia de los pesos del perfil activo
-        logger.info(
-            "Detector cargado | perfil=%s detector=%s pesos=%s sha256=%s fuente=%s licencia=%s",
-            perfil.nombre, perfil.detector, ruta, huella_sha256(ruta),
-            settings.plate_weights_source or "sin registrar", settings.plate_weights_license or "sin registrar",
-        )
+        try:
+            self._model = YOLO(str(weights_path))
+            self._model.to(device)
+        except Exception as exc:
+            raise WeightsError(
+                f"No fue posible cargar los pesos {weights_path.name}: {exc}"
+            ) from exc
 
-    @staticmethod
-    def _resolver_pesos(settings: Settings) -> Path | None:
-        """Usa el archivo local si existe; si no, intenta descargarlo de la fuente aprobada (Hugging Face)."""
-        ruta = Path(settings.plate_weights_path)
-        if ruta.exists():
-            return ruta
-        if settings.plate_weights_repo and settings.plate_weights_file:
-            from huggingface_hub import hf_hub_download
+        self._config = config
+        self._device = device
+        self._names = self._model.names
 
-            ruta.parent.mkdir(parents=True, exist_ok=True)
-            return Path(
-                hf_hub_download(
-                    repo_id=settings.plate_weights_repo,
-                    filename=settings.plate_weights_file,
-                    local_dir=str(ruta.parent),
-                )
+    def _class_name(self, class_id: int) -> str:
+        names = self._names
+        if isinstance(names, dict):
+            return str(names.get(class_id, class_id))
+        if isinstance(names, (list, tuple)) and 0 <= class_id < len(names):
+            return str(names[class_id])
+        return str(class_id)
+
+    def detect(self, image: Image.Image) -> list[Detection]:
+        array = np.asarray(image.convert("RGB"), dtype=np.uint8)[:, :, ::-1]
+        try:
+            results = self._model.predict(
+                source=array,
+                imgsz=self._config.image_size,
+                conf=self._config.confidence,
+                iou=self._config.iou,
+                max_det=self._config.max_detections,
+                classes=list(self._config.classes) or None,
+                device=self._device,
+                verbose=False,
             )
-        return None
+        except Exception as exc:
+            raise WeightsError(f"Falló la detección de placas: {exc}") from exc
 
-    def detectar(self, imagen: np.ndarray) -> Deteccion | None:
-        """Devuelve la placa con mayor confianza, None si no hay ninguna, o falla si son ambiguas."""
-        alto, ancho = imagen.shape[:2]
+        width, height = image.size
+        detections: list[Detection] = []
+        for result in results or []:
+            boxes = getattr(result, "boxes", None)
+            if boxes is None or len(boxes) == 0:
+                continue
+            xyxy = boxes.xyxy.cpu().numpy()
+            confidences = boxes.conf.cpu().numpy()
+            classes = boxes.cls.cpu().numpy().astype(int)
+            for raw_box, confidence, class_id in zip(
+                xyxy, confidences, classes, strict=True
+            ):
+                bbox = BBox(
+                    x1=round(float(raw_box[0])),
+                    y1=round(float(raw_box[1])),
+                    x2=round(float(raw_box[2])),
+                    y2=round(float(raw_box[3])),
+                ).clip(width, height)
+                if not bbox.is_valid(MIN_DETECTION_SIDE):
+                    continue
+                detections.append(
+                    Detection(
+                        bbox=bbox,
+                        confidence=float(confidence),
+                        class_id=int(class_id),
+                        class_name=self._class_name(int(class_id)),
+                    )
+                )
 
-        # Sin modelo: se trata toda la imagen como si fuera la placa (modo de respaldo)
-        if self.modelo is None:
-            return (0, 0, ancho, alto, 0.0)
-
-        resultado = self.modelo.predict(
-            imagen, imgsz=self.perfil.imgsz, conf=self.perfil.conf_deteccion, device="cpu", verbose=False
-        )[0]
-        cajas = sorted(resultado.boxes, key=lambda b: float(b.conf[0]), reverse=True)
-        if not cajas:
-            return None
-
-        mejor = cajas[0]
-        x1, y1, x2, y2 = (int(v) for v in mejor.xyxy[0].tolist())
-
-        # Varias placas distintas con confianza parecida => no adivinamos, se pide otra captura
-        if len(cajas) > 1:
-            segunda = cajas[1]
-            otra = tuple(int(v) for v in segunda.xyxy[0].tolist())
-            if float(segunda.conf[0]) >= 0.7 * float(mejor.conf[0]) and iou((x1, y1, x2, y2), otra) < 0.3:
-                raise PlacasAmbiguas("Hay varias placas en el fotograma; se requiere otra captura.")
-
-        # Margen de ~8 % alrededor de la placa para no cortar caracteres
-        mx, my = int((x2 - x1) * 0.08), int((y2 - y1) * 0.08)
-        return (max(0, x1 - mx), max(0, y1 - my), min(ancho, x2 + mx), min(alto, y2 + my), float(mejor.conf[0]))
+        detections.sort(key=lambda item: item.confidence, reverse=True)
+        return detections[: self._config.max_detections]

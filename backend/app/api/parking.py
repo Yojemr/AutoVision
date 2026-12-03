@@ -3,7 +3,12 @@
 Regla importante: escanear NUNCA crea ni cierra una visita.
 Solo /entry y /exit (confirmados por el operario) cambian el estado.
 """
+from base64 import b64encode
+from io import BytesIO
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, File, Request, UploadFile
+from sqlalchemy.orm import Session
 
 from app.api.errors import error
 from app.api.schemas import (
@@ -17,17 +22,38 @@ from app.api.schemas import (
     VisitResponse,
 )
 from app.api.security import requiere_operador
-from app.config import Settings, get_settings
 from app.db import get_session
 from app.parking.models import ParkingVisit
 from app.parking.repository import ParkingRepository, PlacaYaActiva, VisitaNoEncontrada
 from app.parking.timecalc import a_bogota, ahora_utc, duracion_segundos
-from app.vision.errors import ImagenInvalida, LecturaNoConcluyente, PlacaNoDetectada, PlacasAmbiguas
+from app.vision import PlateReader, decode_image
+from app.vision.errors import AmbiguousPlates, InvalidImage, NoPlateDetected, OcrError
+from app.vision.image_input import ALLOWED_CONTENT_TYPES
+from app.vision.legend import MISSING, READ, UNDETERMINED
+from app.vision.preprocess import crop_rgb
+from app.vision.reader import STATUS_OK
+from app.vision.service import (
+    PUBLICO,
+    REASON_DARK,
+    REASON_EMPTY,
+    REASON_GLARE,
+    REASON_WEAK,
+    REASON_WHITE,
+    REASON_YELLOW,
+)
 
 # Todas las rutas de este archivo exigen al menos rol de operador
 router = APIRouter(prefix="/api/v1/parking", tags=["Parqueadero"], dependencies=[Depends(requiere_operador)])
 
-TIPOS_IMAGEN = {"image/jpeg", "image/png", "image/webp"}
+ESTADOS_LEYENDA = {READ: "determined", UNDETERMINED: "undetermined", MISSING: "unreadable"}
+ENUNCIADOS_SERVICIO = {
+    REASON_WHITE: "Fondo blanco compatible con servicio público.",
+    REASON_YELLOW: "Fondo amarillo compatible con servicio particular y oficial.",
+    REASON_GLARE: "El recorte presenta reflejos.",
+    REASON_DARK: "Fondo oscuro sin evidencia suficiente.",
+    REASON_WEAK: "Evidencia de color insuficiente.",
+    REASON_EMPTY: "No se pudo evaluar el fondo del recorte.",
+}
 
 ERRORES_AUTH = {
     401: {"model": ErrorResponse, "description": "Falta el token o no es válido."},
@@ -36,11 +62,11 @@ ERRORES_AUTH = {
 
 
 # ---------- dependencias y utilidades ----------
-def get_repo(session=Depends(get_session)) -> ParkingRepository:
+def get_repo(session: Annotated[Session, Depends(get_session)]) -> ParkingRepository:
     return ParkingRepository(session)
 
 
-def get_lector(request: Request):
+def get_lector(request: Request) -> PlateReader:
     lector = request.app.state.lector
     if lector is None:
         raise error(503, "MODELS_NOT_LOADED", "Los modelos de visión no están cargados en este servidor.")
@@ -80,43 +106,63 @@ def a_respuesta(v: ParkingVisit) -> VisitResponse:
             "description": "PLATE_NOT_FOUND (sin placa), MULTIPLE_PLATES (varias placas: repetir captura) "
             "u OCR_INCONCLUSIVE (placa sin texto legible).",
         },
-        503: {"model": ErrorResponse, "description": "MODELS_NOT_LOADED: modelos no cargados en el servidor."},
+        503: {"model": ErrorResponse, "description": "MODELS_NOT_LOADED u OCR_UNAVAILABLE."},
     },
 )
 def scan_plate(
-    file: UploadFile = File(..., description="Fotograma del vehículo (JPEG, PNG o WebP)."),
-    lector=Depends(get_lector),
-    settings: Settings = Depends(get_settings),
+    file: Annotated[UploadFile, File(description="Fotograma del vehículo (JPEG, PNG o WebP).")],
+    lector: Annotated[PlateReader, Depends(get_lector)],
 ) -> ScanPlateResponse:
     # Se limitan formato y tamaño ANTES de inferir
-    if file.content_type not in TIPOS_IMAGEN:
+    if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise error(415, "UNSUPPORTED_MEDIA_TYPE", "Solo se admiten imágenes JPEG, PNG o WebP.")
-    limite = settings.max_image_mb * 1024 * 1024
+    limite = lector.settings.max_upload_bytes
     datos = file.file.read(limite + 1)  # un byte de más para detectar si se pasó
     if len(datos) > limite:
-        raise error(413, "IMAGE_TOO_LARGE", f"La imagen supera los {settings.max_image_mb} MB.")
+        raise error(413, "IMAGE_TOO_LARGE", f"La imagen supera el límite de {limite} bytes.")
 
     try:
-        r = lector.escanear(datos)
-    except ImagenInvalida as e:
-        raise error(400, "INVALID_IMAGE", str(e))
-    except PlacaNoDetectada as e:
-        raise error(422, "PLATE_NOT_FOUND", str(e))
-    except PlacasAmbiguas as e:
-        raise error(422, "MULTIPLE_PLATES", str(e))
-    except LecturaNoConcluyente as e:
-        raise error(422, "OCR_INCONCLUSIVE", str(e))
+        imagen = decode_image(
+            datos,
+            max_bytes=limite,
+            max_pixels=lector.settings.max_image_pixels,
+            content_type=file.content_type,
+        )
+        r = lector.read_image(imagen)
+    except InvalidImage as e:
+        raise error(400, "INVALID_IMAGE", str(e)) from e
+    except NoPlateDetected as e:
+        raise error(422, "PLATE_NOT_FOUND", str(e)) from e
+    except AmbiguousPlates as e:
+        raise error(422, "MULTIPLE_PLATES", str(e)) from e
+    except OcrError as e:
+        raise error(503, "OCR_UNAVAILABLE", "El motor de lectura no pudo procesar la imagen.") from e
+
+    if not r.plate:
+        raise error(422, "OCR_INCONCLUSIVE", "Se detectó una placa, pero no se pudo leer su texto.")
+
+    with BytesIO() as recorte:
+        crop_rgb(imagen, r.bbox).save(recorte, format="JPEG")
+        recorte_b64 = b64encode(recorte.getvalue()).decode("ascii")
 
     return ScanPlateResponse(
-        plate=r.placa,
-        vehicle_type=r.vehicle_type,
-        confidence=r.confianza,
-        detection_confidence=r.confianza_deteccion,
-        bbox=list(r.bbox),
-        needs_review=r.necesita_revision,
-        plate_image=r.recorte_b64,
-        legend=LegendResult(status=r.leyenda.estado, text=r.leyenda.texto, municipality=r.leyenda.municipio),
-        service=ServiceResult(status=r.servicio.estado, source="visual_estimate", detail=r.servicio.detalle),
+        plate=r.plate,
+        vehicle_type=r.vehicle.value,
+        confidence=r.ocr_confidence,
+        detection_confidence=r.detection_confidence,
+        bbox=list(r.bbox.as_tuple()),
+        needs_review=r.status != STATUS_OK,
+        plate_image=recorte_b64,
+        legend=LegendResult(
+            status=ESTADOS_LEYENDA[r.legend.status],
+            text=r.legend.text or None,
+            municipality=r.legend.municipality,
+        ),
+        service=ServiceResult(
+            status="public_service_hint" if r.service.value == PUBLICO else "undetermined",
+            source="visual_estimate",
+            detail=ENUNCIADOS_SERVICIO[r.service.reason],
+        ),
     )
 
 
@@ -134,7 +180,7 @@ def scan_plate(
         422: {"description": "Formato de placa no válido."},
     },
 )
-def registrar_entrada(datos: EntryRequest, repo: ParkingRepository = Depends(get_repo)) -> VisitResponse:
+def registrar_entrada(datos: EntryRequest, repo: Annotated[ParkingRepository, Depends(get_repo)]) -> VisitResponse:
     try:
         visita = repo.registrar_ingreso(datos.plate)
     except PlacaYaActiva:
@@ -150,7 +196,7 @@ def registrar_entrada(datos: EntryRequest, repo: ParkingRepository = Depends(get
     description="Visitas abiertas con identificador, placa, hora de ingreso y permanencia en segundos.",
     responses=ERRORES_AUTH,
 )
-def listar_activos(repo: ParkingRepository = Depends(get_repo)) -> list[ActiveVisit]:
+def listar_activos(repo: Annotated[ParkingRepository, Depends(get_repo)]) -> list[ActiveVisit]:
     ahora = ahora_utc()
     return [
         ActiveVisit(id=v.id, plate=v.placa, entry_time=a_bogota(v.ingreso),
@@ -168,7 +214,7 @@ def listar_activos(repo: ParkingRepository = Depends(get_repo)) -> list[ActiveVi
     "Repetir la solicitud sobre la misma visita conserva la hora de salida original.",
     responses={**ERRORES_AUTH, 404: {"model": ErrorResponse, "description": "VISIT_NOT_FOUND: la visita no existe."}},
 )
-def registrar_salida(datos: ExitRequest, repo: ParkingRepository = Depends(get_repo)) -> VisitResponse:
+def registrar_salida(datos: ExitRequest, repo: Annotated[ParkingRepository, Depends(get_repo)]) -> VisitResponse:
     try:
         visita = repo.registrar_salida(datos.visit_id)
     except VisitaNoEncontrada:

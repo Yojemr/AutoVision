@@ -1,0 +1,65 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Ruff
+        run: |
+          python -m pip install --only-binary=:all: ruff==0.17.6
+          python -m ruff check --isolated --no-cache backend frontend .github/ci
+
+  tests:
+    name: ${{ matrix.check }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    env:
+      AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD: 'false'
+      AUTOVISION_OCR_GPU: 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: tests
+            runner: ubuntu-latest
+          - check: tests-windows
+            runner: windows-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Instalar dependencias de las pruebas
+        run: >-
+          python -m pip install --only-binary=:all: pytest==9.0.3 Pillow==13.0.0
+          numpy==2.3.5 Django==5.2.19 fastapi==0.165.0 httpx==0.29.0
+          SQLAlchemy pydantic-settings python-multipart python-dotenv tzdata
+      - name: Verificar la sintaxis de Python
+        run: python -m compileall -q backend frontend
+      - name: Ejecutar las pruebas del proyecto
+        run: >-
+          python -m pytest -ra --import-mode=importlib
+          .github/ci backend/tests frontend/tests

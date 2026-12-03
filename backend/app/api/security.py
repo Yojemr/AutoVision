@@ -8,6 +8,7 @@ Con AUTOVISION_AUTH_ENABLED=false (solo desarrollo local) todas las solicitudes 
 """
 import secrets
 from enum import IntEnum
+from typing import Annotated
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -30,8 +31,8 @@ def _coincide(recibido: str, esperado: str) -> bool:
 
 
 def obtener_rol(
-    credenciales: HTTPAuthorizationCredentials | None = Depends(esquema_bearer),
-    settings: Settings = Depends(get_settings),
+    credenciales: Annotated[HTTPAuthorizationCredentials | None, Depends(esquema_bearer)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> Rol:
     if not settings.auth_enabled:
         return Rol.ADMIN
@@ -44,12 +45,12 @@ def obtener_rol(
     raise error(401, "INVALID_TOKEN", "Token no válido.", headers={"WWW-Authenticate": "Bearer"})
 
 
-def requiere_operador(rol: Rol = Depends(obtener_rol)) -> Rol:
+def requiere_operador(rol: Annotated[Rol, Depends(obtener_rol)]) -> Rol:
     """Cualquier rol autenticado (operador o administrador)."""
     return rol
 
 
-def requiere_admin(rol: Rol = Depends(obtener_rol)) -> Rol:
+def requiere_admin(rol: Annotated[Rol, Depends(obtener_rol)]) -> Rol:
     if rol < Rol.ADMIN:
         raise error(403, "FORBIDDEN", "Tu rol no tiene permiso para esta operación.")
     return rol
