@@ -70,6 +70,7 @@ class ScanResult:
     detections: int
     timings_ms: dict[str, float] = field(default_factory=dict)
     reason: str = ""
+    detection_confidence: float = 0.0
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -187,6 +188,7 @@ class PlateReader:
             detections=len(detections),
             vehicle=vehicle,
             timings=timings,
+            detection_confidence=selected.confidence,
         )
 
     def read_region(self, image: Image.Image, bbox: BBox) -> ScanResult:
@@ -212,6 +214,7 @@ class PlateReader:
         detections: int,
         vehicle: VehicleTypeEstimate,
         timings: dict[str, float],
+        detection_confidence: float = 0.0,
     ) -> ScanResult:
         config = self.profile
         width, height = image.size
@@ -274,6 +277,7 @@ class PlateReader:
             detections=detections,
             timings_ms={key: round(value, 3) for key, value in timings.items()},
             reason=reason,
+            detection_confidence=detection_confidence,
         )
 
     def _retry_without_legend(self, crop: Image.Image, current: PlateText) -> PlateText:
