@@ -293,10 +293,11 @@ mide aparte en
   de `full` tardó 9.9 s en frío. Debe ocurrir en el arranque del servicio y no
   en la primera solicitud del operario.
 
-## Verificación sin pruebas en el repositorio
+## Verificación reproducible
 
-El hito no incluye una carpeta de pruebas: la verificación se hace con el
-evaluador y con las comprobaciones de este documento.
+Las pruebas automatizadas de visión usan fotogramas sintéticos y simulan el
+detector y el OCR. El evaluador mide la inferencia en CPU y guarda los resultados
+en `evidence/`.
 
 ```bash
 cd backend
@@ -304,12 +305,10 @@ python -m app.vision.evaluation --help
 python -m app.vision.samples --output /tmp/autovision-placas
 ```
 
-Resultado local del perfil `lite` con EasyOCR en CPU: 6 muestras procesadas,
-5 matrículas exactas (el caso de moto queda `inconclusive`), leyenda y servicio
-con sus casos claros e indeterminados correctos. El perfil `full` con YOLOv8m y
-PaddleOCR leyó 6/6 matrículas exactas con 467 ms de latencia media. Los reportes
-están en `evidence/`. Las muestras se generan en memoria; no se guardan
-fotogramas reales en el repositorio.
+En los seis recortes sintéticos, EasyOCR (`lite`) leyó 5/6 matrículas exactas y
+PaddleOCR (`full`) obtuvo 6/6 con 467 ms de latencia media. La evaluación de
+[detección en fotogramas completos](evidence/evaluacion-full-deteccion.md) se
+documenta por separado. Los fotogramas reales se mantienen fuera del repositorio.
 
 ## Privacidad y alcance
 

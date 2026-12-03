@@ -60,4 +60,3 @@
 - OCR: EasyOCR 1.7.2 (idiomas: en, GPU: False)
 
 Las muestras no incluyen nombres ni datos del padrón.
-
