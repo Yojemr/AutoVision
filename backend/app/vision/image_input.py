@@ -16,6 +16,7 @@ from .errors import InvalidImage
 ALLOWED_FORMATS = frozenset({"JPEG", "PNG", "WEBP"})
 ALLOWED_CONTENT_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
 MIN_SIDE = 24
+INVALID_DIMENSIONS_MESSAGE = "La imagen excede las dimensiones admitidas."
 
 
 def decode_image(
@@ -48,6 +49,8 @@ def decode_image(
         with Image.open(BytesIO(data)) as probe:
             image_format = (probe.format or "").upper()
             width, height = probe.size
+    except Image.DecompressionBombError as exc:
+        raise InvalidImage(INVALID_DIMENSIONS_MESSAGE) from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise InvalidImage("El archivo recibido no es una imagen válida.") from exc
 
@@ -67,5 +70,7 @@ def decode_image(
             image = ImageOps.exif_transpose(opened)
             image.load()
             return image.convert("RGB")
+    except Image.DecompressionBombError as exc:
+        raise InvalidImage(INVALID_DIMENSIONS_MESSAGE) from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise InvalidImage("No fue posible decodificar la imagen.") from exc
