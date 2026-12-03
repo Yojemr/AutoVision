@@ -80,10 +80,39 @@ YOLOV8N_LICENSE_PLATE = WeightsRef(
 )
 
 
+# Perfil `full`: YOLOv8m ajustado para regiones de placa. El repositorio del
+# modelo declara AGPL-3.0 y el conjunto de datos de ajuste es de placas de Irán;
+# la comparación local con placas colombianas se registra en evidence/.
+YOLOV8M_LICENSE_PLATE = WeightsRef(
+    key="yolov8m-iran-license-plate",
+    filename="yolov8m-iran-license-plate.pt",
+    url=(
+        "https://huggingface.co/shalchianmh/"
+        "Iran_license_plate_detection_YOLOv8m/resolve/main/"
+        "YOLOv8m_Iran_license_plate_detection.pt"
+    ),
+    sha256="bdd33de7fb5d32cc502a922433a0f65af8857b7196759a2dfa77da8ff3477926",
+    license="AGPL-3.0",
+    origin=("Hugging Face: shalchianmh/Iran_license_plate_detection_YOLOv8m"),
+    version=(
+        "YOLOv8m, ajuste fino sobre Iran Vehicle Plate Dataset "
+        "(Kaggle: samyarr/iranvehicleplatedataset)"
+    ),
+    notes=(
+        "Detecta la región de la placa, no el tipo de vehículo. Se eligió "
+        "frente a YOLOv8s y YOLOv8n por la comparación local registrada en "
+        "app/vision/evidence/evaluacion-full-deteccion.md."
+    ),
+)
+
+
 def available_weights() -> dict[str, WeightsRef]:
     """Artefactos declarados en el manifiesto."""
 
-    return {YOLOV8N_LICENSE_PLATE.key: YOLOV8N_LICENSE_PLATE}
+    return {
+        YOLOV8N_LICENSE_PLATE.key: YOLOV8N_LICENSE_PLATE,
+        YOLOV8M_LICENSE_PLATE.key: YOLOV8M_LICENSE_PLATE,
+    }
 
 
 def sha256_file(path: Path) -> str:

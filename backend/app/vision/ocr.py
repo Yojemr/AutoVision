@@ -1,5 +1,7 @@
-"""Normalización de matrículas y adaptador de EasyOCR.
+"""Normalización de matrículas y adaptadores de OCR.
 
+El perfil `lite` usa EasyOCR y el perfil `full` usa PaddleOCR. Ambos adaptadores
+cumplen el mismo contrato y reciben imágenes ya preparadas en escala de grises.
 La corrección de caracteres parecidos es responsabilidad del operario: aquí
 solo se normaliza a mayúsculas y se retiran separadores. Una lectura que no
 cumple el formato colombiano se conserva como candidata y queda marcada como
@@ -115,6 +117,8 @@ def pick_plate_candidate(lines: list[TextLine]) -> PlateText:
 class EasyOcrRecognizer:
     """EasyOCR en CPU, cargado una sola vez durante el arranque."""
 
+    engine = "easyocr"
+
     def __init__(self, config: OcrConfig) -> None:
         try:
             import easyocr
@@ -175,3 +179,123 @@ class EasyOcrRecognizer:
                 )
             )
         return lines
+
+
+class PaddleOcrRecognizer:
+    """PaddleOCR en CPU, cargado una sola vez durante el arranque.
+
+    Para la matrícula se usa solo el reconocedor sobre el recorte preparado;
+    para la leyenda se usa detección y reconocimiento porque el texto inferior
+    puede ocupar varias líneas. El adaptador traduce ambas salidas al mismo
+    ``TextLine`` que consume el resto del módulo.
+    """
+
+    engine = "paddleocr"
+
+    def __init__(self, config: OcrConfig) -> None:
+        try:
+            from paddleocr import PaddleOCR
+        except ImportError as exc:
+            raise ProfileError(
+                "PaddleOCR no está instalado. Instala backend/requirements.txt "
+                "antes de iniciar el servicio."
+            ) from exc
+
+        model_dir = config.model_dir
+        options: dict[str, object] = {
+            "use_angle_cls": False,
+            "lang": config.langs[0] if config.langs else "en",
+            "use_gpu": config.gpu,
+            "show_log": False,
+        }
+        if model_dir is not None:
+            directories = {name: model_dir / name for name in ("det", "rec", "cls")}
+            if not config.download_enabled and not all(
+                directory.is_dir() and any(directory.iterdir())
+                for directory in directories.values()
+            ):
+                raise ProfileError(
+                    f"Faltan los modelos de PaddleOCR en {model_dir} y la "
+                    "descarga está deshabilitada."
+                )
+            model_dir.mkdir(parents=True, exist_ok=True)
+            options.update(
+                det_model_dir=str(directories["det"]),
+                rec_model_dir=str(directories["rec"]),
+                cls_model_dir=str(directories["cls"]),
+            )
+
+        try:
+            self._reader = PaddleOCR(**options)
+        except Exception as exc:
+            raise ProfileError(f"No fue posible cargar PaddleOCR: {exc}") from exc
+        self._config = config
+
+    def read(
+        self,
+        image: np.ndarray,
+        *,
+        allowlist: str | None = None,
+        context: str = "plate",
+    ) -> list[TextLine]:
+        detect = context == "legend"
+        try:
+            result = self._reader.ocr(image, det=detect, rec=True, cls=False)
+        except Exception as exc:
+            raise OcrError(f"El OCR no pudo procesar el recorte: {exc}") from exc
+
+        lines: list[TextLine] = []
+        for page in result or []:
+            entries = page if isinstance(page, list) else [page]
+            for entry in entries:
+                line = self._parse_entry(entry)
+                if line is not None:
+                    lines.append(line)
+        return lines
+
+    @staticmethod
+    def _parse_entry(entry: object) -> TextLine | None:
+        if not isinstance(entry, (list, tuple)) or len(entry) != 2:
+            return None
+        first, second = entry
+        if isinstance(first, str) and isinstance(second, (int, float)):
+            text, confidence, box = first, second, None
+        elif (
+            isinstance(second, (list, tuple))
+            and len(second) == 2
+            and isinstance(second[0], str)
+            and isinstance(second[1], (int, float))
+        ):
+            text, confidence = second
+            box = (
+                tuple((float(point[0]), float(point[1])) for point in first)
+                if first is not None
+                else None
+            )
+        else:
+            return None
+        if not text or not text.strip():
+            return None
+        return TextLine(
+            text=str(text).strip(),
+            confidence=float(confidence),
+            box=box,
+        )
+
+
+RECOGNIZERS = {
+    EasyOcrRecognizer.engine: EasyOcrRecognizer,
+    PaddleOcrRecognizer.engine: PaddleOcrRecognizer,
+}
+
+
+def create_recognizer(config: OcrConfig) -> TextRecognizer:
+    """Construye el motor de OCR declarado por el perfil activo."""
+
+    engine = RECOGNIZERS.get(config.engine)
+    if engine is None:
+        known = ", ".join(sorted(RECOGNIZERS))
+        raise ProfileError(
+            f"Motor de OCR desconocido: {config.engine!r}. Valores admitidos: {known}."
+        )
+    return engine(config)

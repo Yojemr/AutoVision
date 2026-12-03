@@ -34,7 +34,7 @@ if str(BACKEND_ROOT) not in sys.path:
 from PIL import Image
 
 from app.vision.errors import VisionError
-from app.vision.ocr import EasyOcrRecognizer, normalize_plate
+from app.vision.ocr import create_recognizer, normalize_plate
 from app.vision.preprocess import BBox
 from app.vision.profiles import VisionSettings, load_profile
 from app.vision.reader import PlateReader, create_reader
@@ -117,7 +117,15 @@ def _peak_rss_mb() -> float | None:
 
 def _versions() -> dict[str, str]:
     versions = {"python": platform.python_version()}
-    for name in ("torch", "easyocr", "ultralytics", "numpy", "PIL"):
+    for name in (
+        "torch",
+        "easyocr",
+        "paddleocr",
+        "paddle",
+        "ultralytics",
+        "numpy",
+        "PIL",
+    ):
         try:
             module = __import__(name)
         except ImportError:
@@ -345,7 +353,7 @@ def _markdown(report: dict[str, Any], rows: list[dict[str, Any]]) -> str:
         f"- Licencia: {model['weights']['license']}",
         f"- Origen: {model['weights']['origin']}",
         f"- SHA-256: `{model['weights']['sha256']}`",
-        f"- OCR: EasyOCR {model['versions'].get('easyocr')} (idiomas: {', '.join(model['ocr_langs'])}, GPU: {model['gpu']})",
+        f"- OCR: {model['ocr_engine']} {model['versions'].get(model['ocr_engine'], 'desconocida')} (idiomas: {', '.join(model['ocr_langs'])}, GPU: {model['gpu']})",
         "",
         "Las muestras no incluyen nombres ni datos del padrón.",
         "",
@@ -397,7 +405,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if use_bboxes:
         started = time.perf_counter()
-        recognizer = EasyOcrRecognizer(profile.ocr)
+        recognizer = create_recognizer(profile.ocr)
         load_ms["ocr"] = (time.perf_counter() - started) * 1000
         reader = PlateReader(profile, _UnusedDetector(), recognizer, settings=settings)
     else:
@@ -421,6 +429,7 @@ def main(argv: list[str] | None = None) -> int:
                 "sha256": weights.sha256,
             },
             "detector_image_size": profile.detector.image_size,
+            "ocr_engine": profile.ocr.engine,
             "ocr_langs": list(profile.ocr.langs),
             "gpu": profile.ocr.gpu,
             "versions": _versions(),

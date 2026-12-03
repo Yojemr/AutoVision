@@ -14,7 +14,11 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .errors import ProfileError
-from .weights import YOLOV8N_LICENSE_PLATE, WeightsRef
+from .weights import (
+    YOLOV8M_LICENSE_PLATE,
+    YOLOV8N_LICENSE_PLATE,
+    WeightsRef,
+)
 
 PROFILE_ENV = "AUTOVISION_MODEL_PROFILE"
 DEFAULT_PROFILE = "lite"
@@ -26,8 +30,13 @@ TRUTHY = frozenset({"1", "true", "yes", "si", "sí", "on"})
 
 @dataclass(frozen=True)
 class OcrConfig:
-    """Parámetros del motor de OCR."""
+    """Parámetros del motor de OCR.
 
+    ``engine`` selecciona el adaptador. Cada perfil carga solo el motor que
+    declara: EasyOCR en ``lite`` y PaddleOCR en ``full``.
+    """
+
+    engine: str = "easyocr"
     langs: tuple[str, ...] = ("en",)
     gpu: bool = False
     model_dir: Path | None = None
@@ -93,12 +102,12 @@ _LITE = Profile(
 _FULL = Profile(
     name="full",
     detector=DetectorConfig(
-        weights=YOLOV8N_LICENSE_PLATE,
-        image_size=1280,
+        weights=YOLOV8M_LICENSE_PLATE,
+        image_size=640,
         confidence=0.30,
         iou=0.50,
     ),
-    ocr=OcrConfig(),
+    ocr=OcrConfig(engine="paddleocr"),
     plate_min_height=192,
     plate_max_height=320,
     legend_fraction=0.34,
@@ -109,9 +118,12 @@ _FULL = Profile(
     ambiguity_margin=0.15,
     ambiguity_iou=0.30,
     notes=(
-        "Misma detección con resolución de entrada mayor y recortes más "
-        "grandes para OCR. Un detector YOLOv8s/m puede sustituir a estos "
-        "pesos con AUTOVISION_WEIGHTS_FULL_URL y AUTOVISION_WEIGHTS_FULL_SHA256."
+        "YOLOv8m con resolución de entrada 640 y PaddleOCR en CPU. El motor "
+        "de OCR de este perfil se eligió por evaluación local: PaddleOCR "
+        "obtuvo 6/6 matrículas exactas con 467 ms de latencia media frente a "
+        "5/6 y unos 14 s de EasyOCR. El detector YOLOv8m conservó 7/8 "
+        "detecciones en fotogramas colombianos a 640; a 1280 bajó a 6/8, por "
+        "eso el perfil usa 640. Las pruebas están en evidence/."
     ),
 )
 
@@ -207,7 +219,7 @@ def load_profile(settings: VisionSettings | None = None) -> Profile:
         base.ocr,
         langs=config.ocr_langs,
         gpu=config.ocr_gpu,
-        model_dir=config.weights_dir / "easyocr",
+        model_dir=config.weights_dir / base.ocr.engine,
         download_enabled=base.ocr.download_enabled and config.allow_weights_download,
     )
     detector = replace(base.detector, weights=weights)
