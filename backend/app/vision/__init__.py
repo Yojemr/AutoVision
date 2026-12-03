@@ -17,9 +17,11 @@ from .image_input import decode_image
 from .legend import LegendReading, read_legend, recognize_municipality
 from .ocr import (
     EasyOcrRecognizer,
+    PaddleOcrRecognizer,
     PlateText,
     TextLine,
     TextRecognizer,
+    create_recognizer,
     is_valid_plate,
     normalize_plate,
     pick_plate_candidate,
@@ -61,6 +63,7 @@ __all__ = [
     "LegendReading",
     "NoPlateDetected",
     "OcrError",
+    "PaddleOcrRecognizer",
     "PlateDetector",
     "PlateReader",
     "PlateText",
@@ -79,6 +82,7 @@ __all__ = [
     "YoloPlateDetector",
     "background_stats",
     "create_reader",
+    "create_recognizer",
     "decode_image",
     "ensure_weights",
     "estimate_service",

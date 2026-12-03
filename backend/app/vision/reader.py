@@ -28,9 +28,9 @@ from .image_input import decode_image
 from .legend import LegendReading, read_legend
 from .ocr import (
     PLATE_ALLOWLIST,
-    EasyOcrRecognizer,
     PlateText,
     TextRecognizer,
+    create_recognizer,
     pick_plate_candidate,
 )
 from .preprocess import (
@@ -318,7 +318,7 @@ def create_reader(
         )
         detector = YoloPlateDetector(profile.detector, weights_path)
     if recognizer is None:
-        recognizer = EasyOcrRecognizer(profile.ocr)
+        recognizer = create_recognizer(profile.ocr)
     return PlateReader(profile, detector, recognizer, settings=config)
 
 

@@ -3,12 +3,13 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image
+
 from app.vision.detector import Detection
 from app.vision.ocr import TextLine
 from app.vision.preprocess import BBox
 from app.vision.profiles import VisionSettings, load_profile
 from app.vision.reader import PlateReader, select_detection
-from PIL import Image
 
 
 class LegendOcr:
@@ -48,8 +49,35 @@ def test_municipality_requires_confident_legend(
     assert result.legend.municipality == expected_municipality
 
 
+@pytest.mark.parametrize(
+    ("profile_name", "engine", "weights_key"),
+    [
+        ("lite", "easyocr", "yolov8n-license-plate-de"),
+        ("full", "paddleocr", "yolov8m-iran-license-plate"),
+    ],
+)
+def test_profiles_load_only_their_detector_and_ocr(profile_name, engine, weights_key):
+    profile = load_profile(VisionSettings(profile=profile_name))
+
+    assert profile.ocr.engine == engine
+    assert profile.detector.weights.key == weights_key
+    if profile_name == "full":
+        assert "YOLOv8m" in profile.detector.weights.version
+
+
+def test_unknown_ocr_engine_fails_before_loading_models():
+    from app.vision.errors import ProfileError
+    from app.vision.ocr import create_recognizer
+    from app.vision.profiles import OcrConfig
+
+    with pytest.raises(ProfileError, match="Motor de OCR desconocido"):
+        create_recognizer(OcrConfig(engine="otro"))
+
+
 @pytest.mark.parametrize(("confidence", "ambiguous"), [(0.88, True), (0.55, False)])
-def test_duplicate_detection_preserves_ambiguity_of_comparable_plates(confidence, ambiguous):
+def test_duplicate_detection_preserves_ambiguity_of_comparable_plates(
+    confidence, ambiguous
+):
     primary = Detection(BBox(30, 35, 150, 90), 0.91)
     duplicate = Detection(BBox(87, 35, 207, 90), 0.90)
     separate = Detection(BBox(230, 115, 350, 170), confidence)
@@ -132,9 +160,12 @@ def test_evaluation_applies_download_policy(
     monkeypatch.setitem(sys.modules, "easyocr", SimpleNamespace(Reader=missing_ocr))
 
     args = [
-        "--images", str(tmp_path),
-        "--labels", str(labels),
-        "--weights-dir", str(model_dir),
+        "--images",
+        str(tmp_path),
+        "--labels",
+        str(labels),
+        "--weights-dir",
+        str(model_dir),
     ]
     if not allow_download:
         args.append("--no-download")
