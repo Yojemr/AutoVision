@@ -1,9 +1,13 @@
 import json
 import sys
+from io import BytesIO
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from app.vision.detector import Detection
+from app.vision.errors import InvalidImage
+from app.vision.image_input import decode_image
 from app.vision.ocr import TextLine
 from app.vision.preprocess import BBox
 from app.vision.profiles import VisionSettings, load_profile
@@ -12,12 +16,13 @@ from PIL import Image
 
 
 class LegendOcr:
-    def __init__(self, confidence):
+    def __init__(self, confidence, *, legend="BOGOTA"):
         self.confidence = confidence
+        self.legend = legend
 
     def read(self, image, *, allowlist=None, context="plate"):
         if context == "legend":
-            return [TextLine("BOGOTA", self.confidence)]
+            return [TextLine(self.legend, self.confidence)]
         return [TextLine("ABC123", 0.95)]
 
 
@@ -46,6 +51,46 @@ def test_municipality_requires_confident_legend(
     assert result.legend.confidence == confidence
     assert result.legend.status == expected_status
     assert result.legend.municipality == expected_municipality
+
+
+@pytest.mark.parametrize(
+    ("text", "status", "municipality"),
+    [
+        ("BOGOTA MEDELLIN", "undetermined", None),
+        ("BOGOTA DC BOGOTA", "read", "Bogotá D.C."),
+        ("SAN ANDRES Y PROVIDENCIA", "read", "San Andrés"),
+    ],
+)
+def test_municipality_remains_uncertain_for_distinct_recognized_places(
+    text, status, municipality
+):
+    profile = load_profile(VisionSettings(profile="full"))
+    detector = SimpleNamespace(detect=lambda image: [])
+    reader = PlateReader(profile, detector, LegendOcr(0.95, legend=text))
+    image = Image.new("RGB", (420, 240), "white")
+
+    result = reader.read_region(image, BBox(30, 35, 150, 90))
+
+    assert result.legend.text == text
+    assert result.legend.confidence == 0.95
+    assert result.legend.status == status
+    assert result.legend.municipality == municipality
+
+
+@pytest.mark.parametrize("during_decode", [False, True], ids=["probe", "decode"])
+def test_image_dimension_guard_returns_invalid_image(monkeypatch, during_decode):
+    buffer = BytesIO()
+    Image.new("RGB", (48, 32), "white").save(buffer, format="PNG")
+    data = buffer.getvalue()
+    blocked = Image.DecompressionBombError("rechazo de dimensiones simulado")
+    steps = [Image.open(BytesIO(data)), blocked] if during_decode else [blocked]
+    monkeypatch.setattr(Image, "open", Mock(side_effect=steps))
+
+    with pytest.raises(InvalidImage) as error:
+        decode_image(data, max_bytes=4096, max_pixels=4096, content_type="image/png")
+
+    assert error.value.code == "imagen_invalida"
+    assert error.value.__cause__ is blocked
 
 
 @pytest.mark.parametrize(
