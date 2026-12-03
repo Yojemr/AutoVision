@@ -60,4 +60,3 @@
 - OCR: paddleocr 2.10.0 (idiomas: en, GPU: False)
 
 Las muestras no incluyen nombres ni datos del padrón.
-
