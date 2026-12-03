@@ -101,15 +101,15 @@ def select_detection(
 
     if not detections:
         return None
-    ranked = sorted(detections, key=lambda item: item.confidence, reverse=True)
-    if len(ranked) > 1:
-        top, second = ranked[0], ranked[1]
-        if (
-            top.confidence - second.confidence < margin
-            and top.bbox.iou(second.bbox) < iou_limit
-        ):
-            return None
-    return ranked[0]
+    top = max(detections, key=lambda item: item.confidence)
+    if any(
+        top.confidence - candidate.confidence < margin
+        and top.bbox.iou(candidate.bbox) < iou_limit
+        for candidate in detections
+        if candidate is not top
+    ):
+        return None
+    return top
 
 
 class PlateReader:

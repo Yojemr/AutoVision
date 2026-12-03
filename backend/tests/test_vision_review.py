@@ -1,10 +1,11 @@
 from types import SimpleNamespace
 
 import pytest
+from app.vision.detector import Detection
 from app.vision.ocr import TextLine
 from app.vision.preprocess import BBox
 from app.vision.profiles import VisionSettings, load_profile
-from app.vision.reader import PlateReader
+from app.vision.reader import PlateReader, select_detection
 from PIL import Image
 
 
@@ -43,3 +44,16 @@ def test_municipality_requires_confident_legend(
     assert result.legend.confidence == confidence
     assert result.legend.status == expected_status
     assert result.legend.municipality == expected_municipality
+
+
+@pytest.mark.parametrize(("confidence", "ambiguous"), [(0.88, True), (0.55, False)])
+def test_duplicate_detection_preserves_ambiguity_of_comparable_plates(confidence, ambiguous):
+    primary = Detection(BBox(30, 35, 150, 90), 0.91)
+    duplicate = Detection(BBox(87, 35, 207, 90), 0.90)
+    separate = Detection(BBox(230, 115, 350, 170), confidence)
+
+    selected = select_detection(
+        [separate, duplicate, primary], margin=0.15, iou_limit=0.30
+    )
+
+    assert selected is (None if ambiguous else primary)
