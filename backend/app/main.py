@@ -52,6 +52,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
+    telemetry={"logs": False},
     title="AutoVision API",
     description="Lector automático de placas vehiculares (ALPR) para parqueaderos.",
     version="0.1.0",

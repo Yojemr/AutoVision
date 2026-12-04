@@ -1,0 +1,41 @@
+{% extends "parking/base.html" %}
+{% block title %}Movimientos{% endblock %}
+{% block description %}Consulta los vehículos activos en el parqueadero y registra sus salidas en AutoVision.{% endblock %}
+{% block content %}
+  <section class="welcome-row app-page-intro">
+    <div class="page-heading">
+      <p class="eyebrow">Ocupación en tiempo real</p>
+      <h1>Movimientos activos</h1>
+      <p class="intro">Revisa quién está dentro y registra cada salida.</p>
+    </div>
+  </section>
+
+  <section class="workflow-panel movements-panel" aria-labelledby="active-heading">
+    <header class="list-heading">
+      <div><p class="eyebrow">Visitas abiertas</p><h2 id="active-heading">Vehículos dentro del parqueadero</h2></div>
+    </header>
+    <div class="movement-toolbar">
+      <label class="search-field movement-searchbar">
+        <span aria-hidden="true">⌕</span>
+        <input id="plate-filter" type="search" placeholder="Filtrar por placa" aria-label="Filtrar visitas activas por placa">
+        <button class="clear-filter" id="clear-plate-filter" type="button" aria-label="Limpiar filtro" hidden>×</button>
+      </label>
+      <span class="count-pill movement-filter-count" id="active-total" aria-live="polite">Cargando…</span>
+      <button class="btn btn-primary refresh-button" id="refresh-active" type="button">↻ Actualizar</button>
+    </div>
+    <p class="notice movement-notice" id="movement-notice" role="status" aria-live="polite" hidden></p>
+    <div class="active-list" id="active-list" aria-live="polite" aria-busy="true">
+      <div class="empty-state"><span class="empty-icon" aria-hidden="true">⌑</span><strong>Cargando vehículos</strong><p>Las visitas activas aparecerán aquí.</p></div>
+    </div>
+  </section>
+
+  <dialog class="access-dialog exit-dialog" id="exit-dialog" aria-labelledby="exit-dialog-title" aria-describedby="exit-dialog-copy">
+    <form id="exit-confirm-form">
+      <span class="access-icon" aria-hidden="true">↘</span>
+      <h2 id="exit-dialog-title">Registrar salida</h2>
+      <p id="exit-dialog-copy">Confirma el cierre de esta visita.</p>
+      <strong class="exit-confirm-plate" id="exit-confirm-plate"></strong>
+      <div class="access-actions"><button class="btn btn-secondary" id="cancel-exit" type="button">Seguir en el parqueadero</button><button class="btn btn-primary" type="submit">Confirmar salida</button></div>
+    </form>
+  </dialog>
+{% endblock %}

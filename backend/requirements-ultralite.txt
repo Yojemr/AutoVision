@@ -1,5 +1,5 @@
 # Runtime de ultralite en CPU. La exportación del detector usa otro entorno.
-fastapi>=0.110
+fastapi>=0.142
 uvicorn>=0.29
 python-multipart>=0.0.9
 pydantic-settings>=2.2
