@@ -14,8 +14,9 @@ fotogramas, la confirmación del ingreso y la consulta de visitas activas.
 El perfil de despliegue es `ultralite`, con YOLOv8n en ONNX Runtime y RapidOCR
 en CPU. El Blueprint instala sus dependencias y verifica la huella del detector
 publicado en la [prerelease ultralite-onnx-v1](https://github.com/Yojemr/AutoVision/releases/tag/ultralite-onnx-v1).
-Las rutas operativas requieren un token de usuario cuando la autenticación está
-habilitada, como establece la configuración del Blueprint.
+En Swagger, usa **Authorize** con el token de operador para escanear, registrar
+ingresos o salidas y consultar visitas activas. El reporte de uso requiere el
+token de administrador.
 
 ## Estructura del monorepo
 
