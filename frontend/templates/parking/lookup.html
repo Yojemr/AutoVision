@@ -1,0 +1,9 @@
+{% extends "parking/base.html" %}
+{% block description %}Consulta por placa el historial de visitas y el tiempo acumulado de un vehículo en el parqueadero.{% endblock %}
+{% block title %}Consulta{% endblock %}
+{% block content %}
+<section class="welcome-row"><div><p class="eyebrow">Historial del parqueadero</p><h1>Consulta por placa</h1><p class="intro">Revisa las visitas y el tiempo acumulado durante un periodo.</p></div></section>
+<section class="lookup-page-card" aria-label="Historial por placa">
+<form class="lookup-form-page" id="lookup-form"><label class="sr-only" for="lookup-plate">Placa del vehículo</label><div class="search-field lookup-searchbar"><span aria-hidden="true">⌕</span><input id="lookup-plate" type="text" placeholder="Buscar por placa" maxlength="8" autocomplete="off"><button class="btn btn-primary" type="submit">Consultar historial</button></div></form>
+<div class="lookup-output" id="lookup-result" role="status" aria-live="polite"><span class="empty-icon" aria-hidden="true">◷</span><strong>El resultado aparecerá aquí</strong><p>Ingresa una placa para ver el tiempo acumulado y sus visitas.</p></div></section>
+{% endblock %}

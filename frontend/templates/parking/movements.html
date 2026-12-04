@@ -1,0 +1,9 @@
+{% extends "parking/base.html" %}
+{% block description %}Consulta los vehículos activos en el parqueadero y registra sus salidas en AutoVision.{% endblock %}
+{% block title %}Movimientos{% endblock %}
+{% block content %}
+<section class="welcome-row"><div><p class="eyebrow">Ocupación en tiempo real</p><h1>Movimientos activos</h1><p class="intro">Consulta las visitas abiertas y registra las salidas.</p></div><div class="movement-actions"><span class="count-pill" id="active-total">Cargando…</span><button class="btn btn-secondary refresh-button" id="refresh-active" type="button">↻ Actualizar lista</button></div></section>
+<section class="active-panel movements-panel">
+<div class="movement-toolbar"><label class="search-field movement-searchbar"><span aria-hidden="true">⌕</span><input id="plate-filter" type="search" placeholder="Buscar por placa" aria-label="Buscar por placa"></label></div>
+<div class="active-list" id="active-list" aria-live="polite"><div class="empty-state"><span class="empty-icon" aria-hidden="true">⌑</span><strong>Cargando vehículos</strong><p>Las visitas activas aparecerán aquí.</p></div></div></section>
+{% endblock %}
