@@ -24,3 +24,7 @@ backend/weights/
 backend/autovision.db
 backend/autovision.db-*
 backend/private_data/
+autovision.db
+
+# Estado local de dev.sh
+.dev/
