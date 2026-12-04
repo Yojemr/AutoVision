@@ -1,4 +1,37 @@
 (() => {
+  const themePreference = window.matchMedia("(prefers-color-scheme: dark)");
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  const themeButtons = document.querySelectorAll("[data-theme-toggle]");
+  const readThemePreference = () => {
+    try {
+      const savedTheme = localStorage.getItem("autovision-theme");
+      return savedTheme === "light" || savedTheme === "dark" ? savedTheme : null;
+    } catch { return null; }
+  };
+  let manualTheme = readThemePreference();
+  function applyTheme(theme) {
+    const isDark = theme === "dark";
+    document.documentElement.dataset.theme = theme;
+    if (themeColor) themeColor.content = isDark ? "#232c38" : "#e8ebf1";
+    themeButtons.forEach((button) => {
+      button.setAttribute("aria-pressed", String(isDark));
+      button.setAttribute("aria-label", `Cambiar a modo ${isDark ? "claro" : "oscuro"}`);
+      const icon = button.querySelector("[data-theme-icon]");
+      const label = button.querySelector("[data-theme-label]");
+      if (icon) icon.textContent = isDark ? "☀" : "☾";
+      if (label) label.textContent = isDark ? "Claro" : "Oscuro";
+    });
+  }
+  applyTheme(manualTheme || (themePreference.matches ? "dark" : "light"));
+  themeButtons.forEach((button) => button.addEventListener("click", () => {
+    manualTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem("autovision-theme", manualTheme); } catch { /* El tema actual sigue aplicado aunque el almacenamiento esté bloqueado. */ }
+    applyTheme(manualTheme);
+  }));
+  themePreference.addEventListener("change", (event) => {
+    if (!manualTheme) applyTheme(event.matches ? "dark" : "light");
+  });
+
   const api = (document.body.dataset.apiUrl || "").replace(/\/$/, "");
   const $ = (selector) => document.querySelector(selector);
   const camera = $("#camera");
