@@ -1,0 +1,38 @@
+{% extends "parking/base.html" %}
+{% block description %}Panel de AutoVision para registrar ingresos y revisar la ocupación del parqueadero.{% endblock %}
+{% block title %}Panel{% endblock %}
+{% block content %}
+<section class="welcome-row app-page-intro"><div><p class="eyebrow">Control de acceso</p><h1>Panel del parqueadero</h1><p class="intro">Captura, revisa y confirma cada ingreso desde un solo lugar.</p></div><div class="intro-meta"><span class="api-state" id="api-status" data-state="checking"><i aria-hidden="true"></i><span id="api-status-text">Verificando servicio…</span></span><div class="dashboard-date-actions"><div class="date-chip"><span class="live-dot" aria-hidden="true"></span><span id="current-date">Hoy · —</span></div><button class="theme-toggle desktop-theme-toggle" data-theme-toggle type="button" aria-pressed="false" aria-label="Cambiar a modo oscuro"><span class="theme-toggle-icon" data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Oscuro</span></button></div></div></section>
+<section class="stats-row dashboard-stats" aria-label="Ocupación actual"><article class="stat-card stat-primary"><span class="stat-icon" aria-hidden="true">↗</span><div><p class="stat-label">Vehículos dentro</p><p class="stat-value" id="active-count" aria-live="polite">—</p></div><a class="stat-link" href="/movimientos/">Ver visitas activas <span aria-hidden="true">→</span></a><p class="stat-status" id="dashboard-active-status" role="status" hidden></p></article></section>
+<section class="dashboard-layout" aria-label="Flujo de registro de ingreso">
+  <article class="surface scan-panel workflow-panel" id="ingreso">
+    <header class="workflow-heading"><span class="workflow-step" aria-hidden="true">01</span><div><p class="eyebrow">Captura</p><h2>Imagen del vehículo</h2><p>Usa la cámara o selecciona una imagen del frente o la parte trasera.</p></div></header>
+    <div class="camera-frame upload-dropzone" id="camera-frame" role="group" tabindex="0" aria-label="Zona para soltar una imagen del vehículo">
+      <video id="camera" autoplay muted playsinline aria-label="Vista en vivo de la cámara" hidden></video>
+      <img id="selected-image" alt="Imagen seleccionada para analizar" hidden>
+      <div class="camera-placeholder" id="camera-placeholder"><span class="camera-symbol" aria-hidden="true">⌗</span><strong>Captura o arrastra una imagen</strong><span>Encuadra una sola placa, con buena luz y enfocada.</span><small>Formatos aceptados: JPEG, PNG y WebP</small></div>
+      <div class="drop-overlay" aria-hidden="true"><strong>Suelta la imagen para analizarla</strong></div>
+      <div class="frame-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <input class="sr-only" id="image-upload" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Seleccionar imagen de placa" aria-describedby="image-file-feedback">
+    <div class="scan-actions"><button class="btn btn-secondary" id="enable-camera" type="button">Activar cámara</button><button class="btn btn-primary" id="capture-frame" type="button" disabled>Capturar placa</button><button class="btn btn-secondary" id="select-image" type="button">Subir imagen</button></div>
+    <p class="source-feedback" id="image-file-feedback" role="status">También puedes arrastrar el archivo hasta el recuadro.</p>
+    <p class="notice scan-notice" id="scan-notice" role="status" hidden></p>
+  </article>
+  <aside class="turn-tools operator-review workflow-panel" aria-label="Revisión del operador">
+    <header class="workflow-heading"><span class="workflow-step" aria-hidden="true">02</span><div><p class="eyebrow">Revisión humana</p><h2>Confirma la placa</h2><p>La lectura no registra el movimiento hasta que confirmes.</p></div></header>
+    <div class="review-placeholder" id="review-placeholder"><span class="review-mark" aria-hidden="true">⌗</span><strong>Esperando una captura</strong><p>Después del escaneo podrás revisar el recorte, corregir el texto y consultar el padrón.</p></div>
+    <div class="capture-result" id="capture-result" hidden>
+      <div class="result-top"><span class="reading-status" id="reading-status" data-state="ready">Lectura lista para revisar</span><button type="button" class="text-button" id="retake">Nueva captura</button></div>
+      <label class="field-label" for="plate-text">Placa leída</label><input id="plate-text" class="plate-input" type="text" maxlength="8" placeholder="Ej. ABC123" autocomplete="off" autocapitalize="characters" aria-describedby="plate-hint">
+      <p class="hint" id="plate-hint">Corrige cualquier carácter que no coincida con la placa.</p>
+      <figure class="plate-preview" id="plate-preview" hidden><img id="plate-preview-image" alt="Recorte de placa detectado por el sistema"><figcaption>Recorte detectado</figcaption></figure>
+      <dl class="scan-details" id="scan-details" hidden></dl>
+      <div class="registry-check-actions"><button class="btn btn-secondary" id="check-captured-registry" type="button" disabled>Consultar padrón</button><p>El estado está disponible al operador; datos personales, solo a administradores.</p></div>
+      <div class="scan-registry-result" id="scan-registry-result" role="status" aria-live="polite" hidden></div>
+      <button class="btn btn-primary confirm-button" id="confirm-entry" type="button" disabled>Confirmar ingreso</button>
+      <p class="notice review-notice" id="review-notice" role="status"></p>
+    </div>
+  </aside>
+</section>
+{% endblock %}
