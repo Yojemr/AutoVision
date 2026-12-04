@@ -21,4 +21,6 @@ dist/
 frontend/staticfiles/
 .vercel/
 backend/weights/
+backend/autovision.db
+backend/autovision.db-*
 backend/private_data/

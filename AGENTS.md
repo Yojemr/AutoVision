@@ -31,6 +31,7 @@ El flujo empieza con vista de cámara y captura manual. El operario revisa el re
 | --- | --- | --- |
 | `lite` | Perfil inicial para equipos de recursos limitados y candidato para el despliegue. | YOLOv8n con pesos específicos para placas y EasyOCR en CPU. Evaluar un formato de inferencia ligero si el conjunto rebasa el presupuesto de memoria del servidor. |
 | `full` | Equipos con mayor capacidad y servidores dimensionados para esta carga. | Evaluar un detector de placas más grande, por ejemplo YOLOv8s o YOLOv8m si hay pesos aptos, y una resolución de entrada mayor. Mantener el OCR inicial para aislar la comparación y evaluar PaddleOCR si aporta una mejora verificable. |
+| `ultralite` | Candidato para servicios con memoria y CPU limitadas. | YOLOv8n exportado a ONNX a 640 px y RapidOCR con PP-OCRv4 mobile en ONNX Runtime. Usar las dependencias de `backend/requirements-ultralite.txt`. |
 
 El criterio del taller es inferencia en CPU. La guía también contempla Haar Cascade o Roboflow para detección y PaddleOCR para lectura. Registrar por perfil la procedencia, versión, huella y condiciones de uso de los pesos seleccionados. Obtener los pesos de una fuente aprobada al construir o arrancar el servicio. Cargar solo el detector y el OCR del perfil activo. Ante un perfil desconocido o pesos inválidos, el servicio informa el error de inicio.
 

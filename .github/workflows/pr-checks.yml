@@ -56,9 +56,10 @@ jobs:
         run: >-
           python -m pip install --only-binary=:all: pytest==9.0.3 Pillow==13.0.0
           numpy==2.3.5 Django==5.2.19 fastapi==0.165.0 httpx==0.29.0
+          SQLAlchemy pydantic-settings python-multipart python-dotenv tzdata
       - name: Verificar la sintaxis de Python
         run: python -m compileall -q backend frontend
       - name: Ejecutar las pruebas del proyecto
         run: >-
-          python -m pytest -ra --import-mode=importlib -o pythonpath=backend
+          python -m pytest -ra --import-mode=importlib
           .github/ci backend/tests frontend/tests

@@ -69,7 +69,7 @@ def decode_image(
         with Image.open(BytesIO(data)) as opened:
             image = ImageOps.exif_transpose(opened)
             image.load()
-            return image.convert("RGB")
+            return image if image.mode == "RGB" else image.convert("RGB")
     except Image.DecompressionBombError as exc:
         raise InvalidImage(INVALID_DIMENSIONS_MESSAGE) from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:

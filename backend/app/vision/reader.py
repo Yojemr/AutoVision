@@ -17,6 +17,7 @@ from .detector import (
     PlateDetector,
     YoloPlateDetector,
 )
+from .detector_onnx import OnnxPlateDetector
 from .errors import (
     AmbiguousPlates,
     InvalidImage,
@@ -70,6 +71,7 @@ class ScanResult:
     detections: int
     timings_ms: dict[str, float] = field(default_factory=dict)
     reason: str = ""
+    detection_confidence: float = 0.0
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -149,7 +151,8 @@ class PlateReader:
             raise InvalidImage(
                 f"La imagen excede {self.settings.max_image_pixels} píxeles."
             )
-        return self._read(image.convert("RGB"), initial_timings={})
+        rgb = image if image.mode == "RGB" else image.convert("RGB")
+        return self._read(rgb, initial_timings={})
 
     def _read(
         self, image: Image.Image, *, initial_timings: dict[str, float]
@@ -187,6 +190,7 @@ class PlateReader:
             detections=len(detections),
             vehicle=vehicle,
             timings=timings,
+            detection_confidence=selected.confidence,
         )
 
     def read_region(self, image: Image.Image, bbox: BBox) -> ScanResult:
@@ -212,6 +216,7 @@ class PlateReader:
         detections: int,
         vehicle: VehicleTypeEstimate,
         timings: dict[str, float],
+        detection_confidence: float = 0.0,
     ) -> ScanResult:
         config = self.profile
         width, height = image.size
@@ -274,6 +279,7 @@ class PlateReader:
             detections=detections,
             timings_ms={key: round(value, 3) for key, value in timings.items()},
             reason=reason,
+            detection_confidence=detection_confidence,
         )
 
     def _retry_without_legend(self, crop: Image.Image, current: PlateText) -> PlateText:
@@ -316,7 +322,10 @@ def create_reader(
             config.weights_dir,
             allow_download=config.allow_weights_download,
         )
-        detector = YoloPlateDetector(profile.detector, weights_path)
+        detector_class = (
+            OnnxPlateDetector if profile.detector.engine == "onnxruntime" else YoloPlateDetector
+        )
+        detector = detector_class(profile.detector, weights_path)
     if recognizer is None:
         recognizer = create_recognizer(profile.ocr)
     return PlateReader(profile, detector, recognizer, settings=config)

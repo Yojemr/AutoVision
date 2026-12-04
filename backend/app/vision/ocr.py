@@ -1,7 +1,7 @@
 """Normalización de matrículas y adaptadores de OCR.
 
-El perfil `lite` usa EasyOCR y el perfil `full` usa PaddleOCR. Ambos adaptadores
-cumplen el mismo contrato y reciben imágenes ya preparadas en escala de grises.
+Los motores de OCR cumplen el mismo contrato y reciben imágenes preparadas
+en escala de grises.
 La corrección de caracteres parecidos es responsabilidad del operario: aquí
 solo se normaliza a mayúsculas y se retiran separadores. Una lectura que no
 cumple el formato colombiano se conserva como candidata y queda marcada como
@@ -14,12 +14,14 @@ import re
 import string
 import unicodedata
 from dataclasses import dataclass
+from threading import Lock
 from typing import Protocol
 
 import numpy as np
 
 from .errors import OcrError, ProfileError
-from .profiles import OcrConfig
+from .profiles import DEFAULT_WEIGHTS_DIR, OcrConfig
+from .weights import RAPID_OCR_DETECTION, RAPID_OCR_RECOGNITION, ensure_weights
 
 PLATE_ALLOWLIST = string.ascii_uppercase + string.digits
 LEGEND_ALLOWLIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ "
@@ -283,9 +285,75 @@ class PaddleOcrRecognizer:
         )
 
 
+class RapidOcrRecognizer:
+    """PP-OCRv4 móvil en CPU con detección de líneas y reconocimiento alfanumérico."""
+
+    engine = "rapidocr"
+
+    def __init__(self, config: OcrConfig) -> None:
+        if config.gpu or config.langs != ("en",):
+            raise ProfileError("RapidOCR en ultralite requiere CPU y AUTOVISION_OCR_LANGS=en.")
+        try:
+            import cv2
+            from rapidocr import RapidOCR
+        except ImportError as exc:
+            raise ProfileError("Instala backend/requirements-ultralite.txt para usar RapidOCR.") from exc
+
+        model_dir = config.model_dir or DEFAULT_WEIGHTS_DIR / self.engine
+        det_model = ensure_weights(RAPID_OCR_DETECTION, model_dir, allow_download=config.download_enabled)
+        rec_model = ensure_weights(RAPID_OCR_RECOGNITION, model_dir, allow_download=config.download_enabled)
+        self._lock = Lock()
+        try:
+            self._reader = RapidOCR(params={
+                "Global.use_cls": False,
+                "Global.text_score": 0.0,
+                "Global.max_side_len": 640,
+                "Global.log_level": "warning",
+                "Det.model_path": str(det_model),
+                "Det.limit_type": "max",
+                "Det.limit_side_len": 640,
+                "Rec.model_path": str(rec_model),
+                "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+                "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+            })
+            # RapidOCR carga los modelos al primer uso. La muestra precarga ambos en el arranque.
+            warmup = np.full((88, 320), 255, dtype=np.uint8)
+            cv2.putText(warmup, "ABC123", (24, 63), cv2.FONT_HERSHEY_SIMPLEX, 1.9, 0, 3)
+            if not self.read(warmup):
+                raise ProfileError("La verificación de arranque de RapidOCR no produjo texto.")
+        except Exception as exc:
+            raise ProfileError(f"No fue posible cargar RapidOCR: {exc}") from exc
+
+    def read(
+        self,
+        image: np.ndarray,
+        *,
+        allowlist: str | None = None,
+        context: str = "plate",
+    ) -> list[TextLine]:
+        try:
+            with self._lock:
+                result = self._reader(image)
+            texts = getattr(result, "txts", None)
+            if texts is None:
+                return []
+            return [
+                TextLine(
+                    text=text.strip(),
+                    confidence=float(score),
+                    box=tuple((float(x), float(y)) for x, y in box),
+                )
+                for text, score, box in zip(texts, result.scores, result.boxes, strict=True)
+                if text.strip()
+            ]
+        except Exception as exc:
+            raise OcrError(f"RapidOCR no pudo procesar el recorte: {exc}") from exc
+
+
 RECOGNIZERS = {
     EasyOcrRecognizer.engine: EasyOcrRecognizer,
     PaddleOcrRecognizer.engine: PaddleOcrRecognizer,
+    RapidOcrRecognizer.engine: RapidOcrRecognizer,
 }
 
 

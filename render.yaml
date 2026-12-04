@@ -1,0 +1,44 @@
+# Blueprint de Render (debe estar en la raiz del repositorio)
+databases:
+  - name: autovision-db
+    databaseName: autovision
+    plan: free   # verificar limites vigentes en https://render.com/docs/free
+
+services:
+  - type: web
+    name: autovision-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements-ultralite.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: AUTOVISION_DATABASE_URL
+        fromDatabase:
+          name: autovision-db
+          property: connectionString
+      - key: AUTOVISION_CORS_ORIGINS
+        sync: false            # se escribe a mano en Render: el dominio de Vercel
+      - key: AUTOVISION_AUTH_ENABLED
+        value: "true"
+      - key: AUTOVISION_OPERATOR_TOKEN
+        generateValue: true
+      - key: AUTOVISION_ADMIN_TOKEN
+        generateValue: true
+      - key: AUTOVISION_SEED_DEMO
+        value: "true"          # solo datos ficticios
+      - key: AUTOVISION_MODEL_PROFILE
+        value: ultralite
+      - key: AUTOVISION_WEIGHTS_ULTRALITE_URL
+        value: https://github.com/Yojemr/AutoVision/releases/download/ultralite-onnx-v1/yolov8n-license-plate-de-640.onnx
+      - key: AUTOVISION_WEIGHTS_ULTRALITE_SHA256
+        value: e7edf1cdcf103610fd31bd17c8e7cee7db454ca64d3415580442f5d3c3dc4c11
+      - key: AUTOVISION_LOAD_MODELS
+        value: "true"
+      - key: AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD
+        value: "true"
+      - key: AUTOVISION_OCR_GPU
+        value: "false"

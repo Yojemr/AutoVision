@@ -2,6 +2,22 @@
 
 Proyecto 4 del Taller de Python, ML y FastAPI. AutoVision es un lector automático de placas vehiculares para parqueaderos.
 
+## API del parqueadero
+
+La API de demostración está desplegada en Render. Swagger describe la carga de
+fotogramas, la confirmación del ingreso y la consulta de visitas activas.
+
+- [Swagger de AutoVision](https://autovision-lite-test.onrender.com/docs)
+- [Comprobación de salud](https://autovision-lite-test.onrender.com/health)
+- [Contrato OpenAPI](https://autovision-lite-test.onrender.com/openapi.json)
+
+El perfil de despliegue es `ultralite`, con YOLOv8n en ONNX Runtime y RapidOCR
+en CPU. El Blueprint instala sus dependencias y verifica la huella del detector
+publicado en la [prerelease ultralite-onnx-v1](https://github.com/Yojemr/AutoVision/releases/tag/ultralite-onnx-v1).
+En Swagger, usa **Authorize** con el token de operador para escanear, registrar
+ingresos o salidas y consultar visitas activas. El reporte de uso requiere el
+token de administrador.
+
 ## Estructura del monorepo
 
 ```text
@@ -27,7 +43,7 @@ AutoVision/
 
 | Directorio | Responsabilidad |
 | --- | --- |
-| `backend/app/api/` | Contrato HTTP y esquemas de FastAPI. Despliegue previsto en Render. |
+| `backend/app/api/` | Contrato HTTP y esquemas de FastAPI. API desplegada en Render. |
 | `backend/app/vision/` | Detección, recorte, OCR y perfiles de inferencia en CPU. |
 | `backend/app/parking/` | Padrón, ingresos, salidas y tiempos de permanencia. |
 | `frontend/` | Interfaz Django, recursos estáticos y captura desde el navegador. Despliegue previsto en Vercel. |
