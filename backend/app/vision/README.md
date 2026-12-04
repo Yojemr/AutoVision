@@ -5,9 +5,8 @@ la carga de pesos, la detección y el recorte de la placa, el OCR de la
 matrícula, la lectura de la leyenda inferior, la estimación visual del tipo de
 servicio y la evidencia de la clase de vehículo.
 
-No incluye rutas HTTP, esquemas de FastAPI, registro de visitas, padrón ni
-interfaz. Esas piezas corresponden a los otros roles y se integran en los
-hitos `feat(api)` y `feat(ui-cam)`.
+FastAPI expone el escaneo y Django presenta el resultado para revisión. Las
+visitas y el padrón pertenecen al módulo de parqueadero.
 
 ## Archivos
 
@@ -18,7 +17,7 @@ hitos `feat(api)` y `feat(ui-cam)`.
 | `image_input.py` | Validación de tamaño, formato y dimensiones antes de inferir. |
 | `preprocess.py` | Recortes, geometría, escala de grises y medidas de color del borde. |
 | `detector.py` | Adaptador YOLOv8; traduce cajas al fotograma original. |
-| `ocr.py` | Normalización de matrículas y adaptadores de EasyOCR y PaddleOCR. |
+| `ocr.py` | Normalización de matrículas y adaptadores de EasyOCR, PaddleOCR y RapidOCR. |
 | `legend.py` | Lectura del texto inferior y reconocimiento de municipio o distrito. |
 | `municipalities.py` | Localidades reconocidas y alias normalizados. |
 | `text.py` | Normalización común de nombres (mayúsculas, sin tildes). |
@@ -32,37 +31,21 @@ hitos `feat(api)` y `feat(ui-cam)`.
 
 ## Uso desde la API
 
-Los modelos se cargan durante el arranque, nunca dentro de la ruta de escaneo.
-La capa HTTP del hito `feat(api)` solo necesita inicializar el lector y luego
-pedir una lectura:
+[El arranque de FastAPI](../main.py) construye un lector con `create_reader()`
+y carga una vez el detector y el OCR del perfil seleccionado. La
+[ruta de escaneo](../api/parking.py) valida la imagen, llama a
+`read_image()` y transforma el resultado al [esquema HTTP](../api/schemas.py),
+que incorpora el recorte JPEG en base64.
 
-```python
-from contextlib import asynccontextmanager
+`POST /api/v1/parking/scan-plate` recibe una imagen en el campo multipart
+`file`. Una respuesta con `needs_review=true` permite corregir el texto
+reconocido. Registrar un ingreso requiere confirmar la matrícula y llamar a
+`POST /api/v1/parking/entry`. El contrato HTTP se consulta en
+[Swagger](https://autovision-lite-test.onrender.com/docs).
 
-from fastapi import FastAPI
+### Resultado interno
 
-from app.vision import get_reader, init_reader
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    init_reader()  # descarga/verifica pesos y carga detector + OCR una vez
-    yield
-
-
-app = FastAPI(lifespan=lifespan)
-
-# Dentro de POST /api/v1/parking/scan-plate:
-# result = get_reader().read_bytes(data, content_type=content_type)
-# respuesta = result.to_dict()
-```
-
-Un escaneo **no crea ni cierra visitas**. Solo devuelve una lectura para que el
-operario la confirme o la corrija.
-
-### Resultado
-
-`ScanResult.to_dict()` produce un diccionario serializable con este contenido:
+`ScanResult.to_dict()` genera el siguiente diccionario para uso interno:
 
 | Campo | Tipo | Nota |
 | --- | --- | --- |
@@ -80,22 +63,18 @@ operario la confirme o la corrija.
 | `timings_ms` | objeto | `decode`, `detect`, `crop`, `ocr`, `legend`, `service`, `vehicle`, `total`. |
 | `reason` | `str` | Motivo cuando `status` es `inconclusive`. |
 
-### Errores y traducción sugerida
+### Respuestas HTTP de escaneo
 
-| Error | `code` | Situación |
+| Estado | Código | Situación |
 | --- | --- | --- |
-| `InvalidImage` | `imagen_invalida` | Cuerpo vacío, formato no admitido, demasiado grande o píxeles excesivos. |
-| `NoPlateDetected` | `placa_no_detectada` | No hay ninguna placa en el fotograma. |
-| `AmbiguousPlates` | `varias_placas` | Varias placas con confianza comparable: pedir otra captura. |
-| `ProfileError` | `perfil_invalido` | Perfil desconocido, parámetro inválido o motor no instalado. |
-| `WeightsError` | `pesos_invalidos` | Pesos ausentes, descarga fallida o huella distinta. |
-| `ReaderNotInitialized` | `lector_no_inicializado` | La API escaneó antes de llamar a `init_reader()`. |
-| `OcrError` | `ocr_error` | Fallo del motor de OCR durante la lectura. |
+| 400 | `INVALID_IMAGE` | Imagen vacía, ilegible o con demasiados píxeles. |
+| 413 | `IMAGE_TOO_LARGE` | Tamaño del archivo superior al límite. |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Formato distinto de JPEG, PNG o WebP. |
+| 422 | `PLATE_NOT_FOUND`, `MULTIPLE_PLATES`, `OCR_INCONCLUSIVE` | Ausencia de placa, varias placas ambiguas o ausencia de texto legible. |
+| 503 | `MODELS_NOT_LOADED`, `OCR_UNAVAILABLE` | Modelos sin cargar o fallo del motor OCR. |
 
-Sugerencia para el contrato HTTP: `InvalidImage`, `NoPlateDetected` y
-`AmbiguousPlates` como `422` con su `code`; `status="inconclusive"` como `200`
-para permitir la corrección del operario; los fallos de arranque como `500` o
-`503`. La decisión final corresponde al rol de backend.
+Un perfil inválido o unos pesos que no pasan la verificación impiden completar
+el arranque con modelos habilitados.
 
 ## Perfiles de inferencia
 
@@ -115,7 +94,10 @@ el OCR del perfil activo.
 | Confianza mínima de OCR | 0.55 | 0.60 |
 | Margen de ambigüedad | 0.15 | 0.15 |
 
-El perfil `full` mantiene el mismo esquema de respuesta. Usa un detector
+El perfil [`ultralite`](#instalación-de-ultralite) usa YOLOv8n en ONNX Runtime
+y RapidOCR con PP-OCRv4 mobile. Los tres perfiles comparten el esquema HTTP.
+
+El perfil `full` usa un detector
 YOLOv8m distinto y PaddleOCR; no reutiliza los pesos ni el motor de `lite`. La
 entrada se mantiene en 640 porque la comparación local mostró que el YOLOv8m
 elegido baja de 7/8 a 6/8 fotogramas colombianos con detección al pasar a 1280.
@@ -272,8 +254,10 @@ En un entorno de ejecución independiente, instalar
 `uvicorn app.main:app --host 127.0.0.1 --port 8000`. Si el exportador obtiene
 una huella distinta de la registrada, configurar la que imprime el comando en
 `AUTOVISION_WEIGHTS_ULTRALITE_SHA256`. Para descargar el detector en otro
-servidor, configurar además `AUTOVISION_WEIGHTS_ULTRALITE_URL` con la URL del
-artefacto validado. Los pesos se mantienen fuera del repositorio.
+servidor, configurar la URL y su huella mediante
+`AUTOVISION_WEIGHTS_ULTRALITE_URL` y `AUTOVISION_WEIGHTS_ULTRALITE_SHA256`.
+El [README principal](../../../README.md#1-backend) contiene los valores del
+detector publicado. Los pesos se mantienen fuera del repositorio.
 
 Los modelos móviles del OCR se descargan y verifican al arrancar cuando
 `AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD=true`. Para arrancar sin red, usar
@@ -361,16 +345,12 @@ documenta por separado. Los fotogramas reales se mantienen fuera del repositorio
 - La leyenda `COLOMBIA` nunca se registra como municipio, y el fondo amarillo
   por sí solo no distingue particular de oficial.
 
-## Pendientes de esta parte
+## Límites de la evaluación
 
-1. Ajustar los detectores con un conjunto colombiano autorizado y repetir la
-   medición de `lite` y `full` con las mismas fotografías. La comprobación
-   inicial con ocho fotos CC BY-SA ya está registrada en este documento.
-2. Revisar la licencia AGPL-3.0 del YOLOv8m y evaluar un artefacto con licencia
-   permisiva si el proyecto se distribuye fuera del alcance académico.
-3. Definir la fuente validada de la clase de vehículo; mientras no exista,
-   `vehicle_type` se informa como `unknown`.
-4. Recalibrar umbrales de color, confianza y ambigüedad con imágenes reales
-   autorizadas.
-5. Reducir el consumo de memoria si el despliegue debe caber en 512 MB. El
-   proceso completo de `full` debe medirse con YOLOv8m y PaddleOCR cargados.
+Las mediciones corresponden a las muestras locales documentadas. Los
+detectores se ajustaron con conjuntos de placas de otros países. Los pesos
+del YOLOv8m declaran AGPL-3.0 en el [manifiesto](weights.py).
+
+Los detectores actuales localizan la placa. Sin evidencia de clase de
+vehículo, el resultado interno informa `unknown`. Los resultados de memoria
+del OCR por separado no incluyen el detector ni el proceso HTTP completo.
