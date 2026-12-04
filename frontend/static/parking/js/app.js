@@ -12,7 +12,7 @@
   function applyTheme(theme) {
     const isDark = theme === "dark";
     document.documentElement.dataset.theme = theme;
-    if (themeColor) themeColor.content = isDark ? "#20262f" : "#e8ebf1";
+    if (themeColor) themeColor.content = isDark ? "#111214" : "#e8ebf1";
     themeButtons.forEach((button) => {
       button.setAttribute("aria-pressed", String(isDark));
       button.setAttribute("aria-label", `Cambiar a modo ${isDark ? "claro" : "oscuro"}`);
