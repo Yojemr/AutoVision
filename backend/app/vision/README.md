@@ -181,10 +181,11 @@ debe medirse con el perfil completo cargado.
 
 | Variable | Por defecto | Uso |
 | --- | --- | --- |
-| `AUTOVISION_MODEL_PROFILE` | `lite` | Perfil activo: `lite` o `full`. Un valor desconocido impide el arranque. |
+| `AUTOVISION_MODEL_PROFILE` | `lite` | Perfil activo `lite`, `full` o `ultralite`. Un valor desconocido impide el arranque. |
 | `AUTOVISION_WEIGHTS_DIR` | `backend/weights` | Carpeta local de pesos y modelos de OCR (`easyocr/` o `paddleocr/`). |
 | `AUTOVISION_WEIGHTS_LITE_URL` / `_SHA256` | vacío | Sustituye el artefacto del perfil `lite`; ambas variables son obligatorias juntas. |
 | `AUTOVISION_WEIGHTS_FULL_URL` / `_SHA256` | vacío | Sustituye el artefacto del perfil `full`. |
+| `AUTOVISION_WEIGHTS_ULTRALITE_URL` / `_SHA256` | vacío | Configura un ONNX alojado con su SHA-256. Para una exportación local basta la huella si difiere de la registrada. |
 | `AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD` | `true` | Permite descargar pesos del detector y modelos de OCR ausentes al arrancar. |
 | `AUTOVISION_MAX_UPLOAD_BYTES` | `8388608` | Tamaño máximo del fotograma (8 MiB). |
 | `AUTOVISION_MAX_IMAGE_PIXELS` | `16000000` | Píxeles máximos antes de inferir. |
@@ -244,6 +245,45 @@ Las opciones `--profile` y `--weights-dir` tienen prioridad sobre las variables
 de entorno correspondientes.
 Con `--no-download`, los modelos que requiere la evaluación deben estar
 disponibles localmente.
+
+### Instalación de `ultralite`
+
+El perfil ejecuta YOLOv8n en ONNX Runtime con entrada fija de 640 px y usa
+RapidOCR con los modelos móviles PP-OCRv4. La API mantiene las rutas, los
+campos de respuesta y la revisión humana de los demás perfiles. El archivo
+`requirements-ultralite.txt` instala el runtime de CPU, con una hebra por
+sesión. El inglés es el alfabeto configurado para leer matrículas y leyendas
+latinas. El reconocimiento de municipios aplica la misma normalización del
+módulo de visión.
+
+Desde `backend/`, preparar el detector en un entorno de exportación con
+Python 3.12. El exportador verifica la huella del YOLOv8n original, usa la
+carga restringida de Ultralytics y genera `weights/yolov8n-license-plate-de-640.onnx`.
+
+```shell
+python -m pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements-ultralite-export.txt
+python -m app.vision.export_ultralite
+```
+
+En un entorno de ejecución independiente, instalar
+`python -m pip install -r requirements-ultralite.txt`, configurar
+`AUTOVISION_MODEL_PROFILE=ultralite` y arrancar
+`uvicorn app.main:app --host 127.0.0.1 --port 8000`. Si el exportador obtiene
+una huella distinta de la registrada, configurar la que imprime el comando en
+`AUTOVISION_WEIGHTS_ULTRALITE_SHA256`. Para descargar el detector en otro
+servidor, configurar además `AUTOVISION_WEIGHTS_ULTRALITE_URL` con la URL del
+artefacto validado. Los pesos se mantienen fuera del repositorio.
+
+Los modelos móviles del OCR se descargan y verifican al arrancar cuando
+`AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD=true`. Para arrancar sin red, usar
+`AUTOVISION_ALLOW_WEIGHTS_DOWNLOAD=false` con los tres modelos ya preparados
+en `AUTOVISION_WEIGHTS_DIR`: el detector en la raíz y los dos modelos de OCR
+en `rapidocr/`. La aplicación verifica sus huellas y precarga el OCR durante
+el arranque.
+
+La [evaluación local de ultralite](evidence/evaluacion-ultralite.md) registra
+los resultados del OCR, del detector y de la API completa.
 
 ### Validación con fotografías reales (local)
 
