@@ -58,10 +58,18 @@ iniciar() {
     fi
 
     echo "Iniciando backend en el puerto $BACKEND_PORT..."
-    (cd "$RAIZ/backend" && nohup "$PY_BACKEND" -m uvicorn app.main:app --host 127.0.0.1 --port "$BACKEND_PORT" >"$LOG_BACKEND" 2>&1 & echo $! >"$PID_BACKEND")
+    (
+        cd "$RAIZ/backend"
+        nohup "$PY_BACKEND" -m uvicorn app.main:app --host 127.0.0.1 --port "$BACKEND_PORT" >"$LOG_BACKEND" 2>&1 &
+        echo "$!" >"$PID_BACKEND"
+    )
 
     echo "Iniciando frontend en el puerto $FRONTEND_PORT..."
-    (cd "$RAIZ/frontend" && nohup "$PY_FRONTEND" manage.py runserver "127.0.0.1:$FRONTEND_PORT" >"$LOG_FRONTEND" 2>&1 & echo $! >"$PID_FRONTEND")
+    (
+        cd "$RAIZ/frontend"
+        nohup "$PY_FRONTEND" manage.py runserver "127.0.0.1:$FRONTEND_PORT" --noreload >"$LOG_FRONTEND" 2>&1 &
+        echo "$!" >"$PID_FRONTEND"
+    )
 
     echo "Esperando servicios..."
     esperar "http://127.0.0.1:$BACKEND_PORT/health" "backend "
@@ -73,18 +81,28 @@ iniciar() {
 }
 
 detener() {
+    local pidfile pid resultado=0
     for pidfile in "$PID_BACKEND" "$PID_FRONTEND"; do
-        if [[ -f "$pidfile" ]]; then
-            pid=$(cat "$pidfile")
-            if kill -0 "$pid" 2>/dev/null; then
-                kill "$pid" 2>/dev/null || true
-                echo "Detenido PID $pid ($(basename "$pidfile" .pid))"
-            fi
+        [[ -f "$pidfile" ]] || continue
+        read -r pid <"$pidfile" || pid=""
+        if [[ ! "$pid" =~ ^[1-9][0-9]*$ ]] || ! kill -0 "$pid" 2>/dev/null; then
             rm -f "$pidfile"
+            continue
         fi
+        kill "$pid" 2>/dev/null || true
+        for _ in {1..40}; do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.25
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "El proceso $pid sigue activo ($(basename "$pidfile" .pid))." >&2
+            resultado=1
+            continue
+        fi
+        rm -f "$pidfile"
+        echo "Detenido PID $pid ($(basename "$pidfile" .pid))"
     done
-    # runserver lanza un proceso hijo con autoreload
-    pkill -f "manage.py runserver 127.0.0.1:$FRONTEND_PORT" 2>/dev/null || true
+    return "$resultado"
 }
 
 estado() {
@@ -107,7 +125,7 @@ estado() {
 case "${1:-start}" in
     start) iniciar ;;
     stop) detener ;;
-    restart) detener; sleep 1; iniciar ;;
+    restart) detener; iniciar ;;
     status) estado ;;
     logs) tail -n 40 -f "$LOG_BACKEND" "$LOG_FRONTEND" ;;
     *)

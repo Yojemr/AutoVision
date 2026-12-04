@@ -267,6 +267,7 @@
   const plateInput = $("#plate-text");
   let cameraStream = null;
   let previewUrl = null;
+  let reviewImageUrl = null;
   let scanPending = false;
 
   function showMessage(selector, message, state = "info") {
@@ -344,6 +345,20 @@
     if (!file.size) throw new Error("El archivo está vacío. Selecciona otra imagen.");
     return file.type === type ? file : new File([file], file.name, {type, lastModified:file.lastModified});
   }
+  function showReviewImage(src, label) {
+    const image = $("#plate-preview-image");
+    image.src = src;
+    image.alt = label;
+    $("#plate-preview-caption").textContent = label;
+    $("#plate-preview").hidden = false;
+  }
+  function clearReviewImage() {
+    if (reviewImageUrl) URL.revokeObjectURL(reviewImageUrl);
+    reviewImageUrl = null;
+    $("#plate-preview-image")?.removeAttribute("src");
+    const figure = $("#plate-preview");
+    if (figure) figure.hidden = true;
+  }
   function resetReview(message = "") {
     if (captureResult) captureResult.hidden = true;
     if (reviewPlaceholder) {
@@ -361,14 +376,14 @@
     if ($("#confirm-entry")) $("#confirm-entry").disabled = true;
     if ($("#check-captured-registry")) $("#check-captured-registry").disabled = true;
     if ($("#scan-registry-result")) { $("#scan-registry-result").hidden = true; $("#scan-registry-result").innerHTML = ""; }
-    if ($("#plate-preview")) $("#plate-preview").hidden = true;
+    clearReviewImage();
     if ($("#scan-details")) { $("#scan-details").hidden = true; $("#scan-details").innerHTML = ""; }
     if (!cameraStream) { releasePreview(); if (cameraPlaceholder) cameraPlaceholder.hidden = false; }
     showMessage("#review-notice", message, message ? "success" : "info");
   }
   $("#retake")?.addEventListener("click", () => resetReview());
 
-  function showManualReview(message) {
+  function showManualReview(message, file, source) {
     if (captureResult) captureResult.hidden = false;
     if (reviewPlaceholder) reviewPlaceholder.hidden = true;
     if (plateInput) plateInput.value = "";
@@ -378,7 +393,8 @@
     if (plateLabel) plateLabel.textContent = "Escribe la placa visible";
     const plateHint = $("#plate-hint");
     if (plateHint) plateHint.textContent = "La lectura automática no fue concluyente. Verifica la imagen y escribe la placa manualmente.";
-    if ($("#plate-preview")) $("#plate-preview").hidden = true;
+    reviewImageUrl = URL.createObjectURL(file);
+    showReviewImage(reviewImageUrl, source === "camera" ? "Fotograma enviado al escáner" : "Imagen enviada al escáner");
     if ($("#scan-details")) $("#scan-details").hidden = true;
     if ($("#scan-registry-result")) { $("#scan-registry-result").hidden = true; $("#scan-registry-result").innerHTML = ""; }
     showMessage("#review-notice", message, "warning");
@@ -415,10 +431,8 @@
     const status = $("#reading-status");
     status.dataset.state = needsReview ? "review" : "ready";
     status.textContent = needsReview ? "Revisión necesaria" : "Lectura lista";
-    const crop = $("#plate-preview-image");
-    if (crop && scan.plate_image) {
-      crop.src = `data:image/jpeg;base64,${scan.plate_image}`;
-      $("#plate-preview").hidden = false;
+    if (scan.plate_image) {
+      showReviewImage(`data:image/jpeg;base64,${scan.plate_image}`, "Recorte de placa detectado");
     }
     const details = $("#scan-details");
     details.innerHTML = scanDetailsMarkup(scan);
@@ -475,7 +489,7 @@
     } catch (error) {
       showMessage("#scan-notice", error.message || "No se pudo analizar la imagen.", "error");
       if (["PLATE_NOT_FOUND", "OCR_INCONCLUSIVE", "MODELS_NOT_LOADED", "OCR_UNAVAILABLE"].includes(error.code)) {
-        showManualReview(`${error.message} Puedes revisar la imagen y escribir la placa antes de confirmar.`);
+        showManualReview(`${error.message} Puedes revisar la imagen y escribir la placa antes de confirmar.`, file, source);
       }
     } finally {
       scanPending = false;
