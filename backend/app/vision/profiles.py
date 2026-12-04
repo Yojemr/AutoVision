@@ -17,12 +17,14 @@ from .errors import ProfileError
 from .weights import (
     YOLOV8M_LICENSE_PLATE,
     YOLOV8N_LICENSE_PLATE,
+    YOLOV8N_ONNX_LICENSE_PLATE,
     WeightsRef,
 )
 
 PROFILE_ENV = "AUTOVISION_MODEL_PROFILE"
 DEFAULT_PROFILE = "lite"
-PROFILE_NAMES = ("lite", "full")
+ULTRALITE_IMAGE_SIZE = 640
+PROFILE_NAMES = ("lite", "full", "ultralite")
 DEFAULT_WEIGHTS_DIR = Path(__file__).resolve().parents[2] / "weights"
 DEFAULT_MIN_LEGEND_CONFIDENCE = 0.55
 TRUTHY = frozenset({"1", "true", "yes", "si", "sí", "on"})
@@ -54,6 +56,7 @@ class DetectorConfig:
     iou: float
     max_detections: int = 10
     classes: tuple[int, ...] = ()
+    engine: str = "ultralytics"
 
 
 @dataclass(frozen=True)
@@ -127,7 +130,20 @@ _FULL = Profile(
     ),
 )
 
-_BASE_PROFILES = {"lite": _LITE, "full": _FULL}
+_ULTRALITE = replace(
+    _LITE,
+    name="ultralite",
+    detector=replace(
+        _LITE.detector,
+        weights=YOLOV8N_ONNX_LICENSE_PLATE,
+        image_size=ULTRALITE_IMAGE_SIZE,
+        engine="onnxruntime",
+    ),
+    ocr=OcrConfig(engine="rapidocr"),
+    notes="YOLOv8n ONNX y PP-OCRv4 mobile en CPU con ONNX Runtime.",
+)
+
+_BASE_PROFILES = {"lite": _LITE, "full": _FULL, "ultralite": _ULTRALITE}
 
 
 @dataclass(frozen=True)
@@ -160,7 +176,9 @@ class VisionSettings:
         upper = profile.upper()
         weights_url = _clean(source.get(f"AUTOVISION_WEIGHTS_{upper}_URL"))
         weights_sha256 = _clean(source.get(f"AUTOVISION_WEIGHTS_{upper}_SHA256"))
-        if (weights_url is None) != (weights_sha256 is None):
+        if (weights_url is None) != (weights_sha256 is None) and not (
+            profile == "ultralite" and weights_sha256 is not None
+        ):
             raise ProfileError(
                 f"Para {profile} define juntos AUTOVISION_WEIGHTS_{upper}_URL "
                 f"y AUTOVISION_WEIGHTS_{upper}_SHA256."
@@ -208,10 +226,10 @@ def load_profile(settings: VisionSettings | None = None) -> Profile:
         )
 
     weights = base.detector.weights
-    if config.weights_url is not None and config.weights_sha256 is not None:
+    if config.weights_sha256 is not None and (config.weights_url is not None or config.profile == "ultralite"):
         weights = replace(
             weights,
-            url=config.weights_url,
+            url=config.weights_url or weights.url,
             sha256=config.weights_sha256.lower(),
         )
 

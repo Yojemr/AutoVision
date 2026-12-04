@@ -15,13 +15,14 @@ import tempfile
 import urllib.error
 import urllib.request
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .errors import WeightsError
 
 CHUNK_SIZE = 1024 * 1024
 HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+ULTRALITE_ONNX_FILENAME = "yolov8n-license-plate-de-640.onnx"
 
 
 @dataclass(frozen=True)
@@ -30,7 +31,7 @@ class WeightsRef:
 
     key: str
     filename: str
-    url: str
+    url: str | None
     sha256: str
     license: str
     origin: str
@@ -45,7 +46,7 @@ class WeightsRef:
                 f"Nombre de archivo de pesos inválido para {self.key!r}: "
                 f"{self.filename!r}. Debe ser un nombre simple."
             )
-        if not self.url.startswith(("https://", "http://", "file://")):
+        if self.url is not None and not self.url.startswith(("https://", "http://", "file://")):
             raise WeightsError(f"La URL de {self.key!r} debe usar http, https o file.")
         if not HASH_PATTERN.match(self.sha256):
             raise WeightsError(
@@ -77,6 +78,41 @@ YOLOV8N_LICENSE_PLATE = WeightsRef(
         "Detecta la región de la placa, no el tipo de vehículo. Revisar con "
         "placas colombianas antes de adoptarlo en producción."
     ),
+)
+
+YOLOV8N_ONNX_LICENSE_PLATE = replace(
+    YOLOV8N_LICENSE_PLATE,
+    key="yolov8n-license-plate-de-onnx",
+    filename=ULTRALITE_ONNX_FILENAME,
+    url=None,
+    sha256="e7edf1cdcf103610fd31bd17c8e7cee7db454ca64d3415580442f5d3c3dc4c11",
+    version="YOLOv8n original de lite exportado a ONNX FP32, 640 px, opset 17, sin NMS",
+)
+
+RAPID_OCR_DETECTION = WeightsRef(
+    key="rapidocr-ppocrv4-mobile-det",
+    filename="ch_PP-OCRv4_det_mobile.onnx",
+    url=(
+        "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/"
+        "onnx/PP-OCRv4/det/ch_PP-OCRv4_det_mobile.onnx"
+    ),
+    sha256="d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9",
+    license="Apache-2.0 (PaddleOCR)",
+    origin="RapidAI/RapidOCR · ModelScope",
+    version="PP-OCRv4 mobile, detector de texto en ONNX",
+)
+
+RAPID_OCR_RECOGNITION = WeightsRef(
+    key="rapidocr-ppocrv4-mobile-en-rec",
+    filename="en_PP-OCRv4_rec_mobile.onnx",
+    url=(
+        "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/"
+        "onnx/PP-OCRv4/rec/en_PP-OCRv4_rec_mobile.onnx"
+    ),
+    sha256="e8770c967605983d1570cdf5352041dfb68fa0c21664f49f47b155abd3e0e318",
+    license="Apache-2.0 (PaddleOCR)",
+    origin="RapidAI/RapidOCR · ModelScope",
+    version="PP-OCRv4 mobile, reconocedor en inglés y alfanuméricos en ONNX",
 )
 
 
@@ -139,6 +175,8 @@ def verify_weights(path: Path, expected_sha256: str) -> None:
 
 
 def _download(ref: WeightsRef, destination: Path, timeout: float) -> None:
+    if ref.url is None:
+        raise WeightsError(f"No hay URL para {ref.key}. Prepara el artefacto local antes de arrancar.")
     destination.parent.mkdir(parents=True, exist_ok=True)
     tmp_name: str | None = None
     try:

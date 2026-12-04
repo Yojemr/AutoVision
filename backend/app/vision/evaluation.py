@@ -25,6 +25,7 @@ import statistics
 import sys
 import time
 from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,7 @@ from PIL import Image
 from app.vision.errors import VisionError
 from app.vision.ocr import create_recognizer, normalize_plate
 from app.vision.preprocess import BBox
-from app.vision.profiles import VisionSettings, load_profile
+from app.vision.profiles import PROFILE_NAMES, VisionSettings, load_profile
 from app.vision.reader import PlateReader, create_reader
 from app.vision.text import normalize_name
 
@@ -120,21 +121,25 @@ def _peak_rss_mb() -> float | None:
 
 def _versions() -> dict[str, str]:
     versions = {"python": platform.python_version()}
-    for name in (
-        "torch",
-        "easyocr",
-        "paddleocr",
-        "paddle",
-        "ultralytics",
-        "numpy",
-        "PIL",
-    ):
-        try:
-            module = __import__(name)
-        except ImportError:
-            versions[name] = "no instalado"
-            continue
-        versions[name] = getattr(module, "__version__", "desconocida")
+    packages = {
+        "torch": ("torch",),
+        "easyocr": ("easyocr",),
+        "paddleocr": ("paddleocr",),
+        "paddle": ("paddlepaddle",),
+        "ultralytics": ("ultralytics-opencv-headless", "ultralytics"),
+        "onnxruntime": ("onnxruntime",),
+        "rapidocr": ("rapidocr",),
+        "numpy": ("numpy",),
+        "PIL": ("Pillow",),
+    }
+    for name, distributions in packages.items():
+        versions[name] = "no instalado"
+        for distribution in distributions:
+            try:
+                versions[name] = version(distribution)
+            except PackageNotFoundError:
+                continue
+            break
     return versions
 
 
@@ -383,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--images", type=Path, required=True)
     parser.add_argument("--labels", type=Path, required=True)
-    parser.add_argument("--profile", choices=("lite", "full"))
+    parser.add_argument("--profile", choices=PROFILE_NAMES)
     parser.add_argument("--weights-dir", type=Path)
     parser.add_argument("--output-json", type=Path)
     parser.add_argument("--output-md", type=Path)

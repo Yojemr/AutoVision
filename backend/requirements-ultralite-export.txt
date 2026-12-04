@@ -1,0 +1,3 @@
+# Solo para preparar el ONNX. Instalar torch y torchvision de CPU primero.
+ultralytics-opencv-headless==8.4.225
+onnx==1.23.2
