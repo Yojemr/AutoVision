@@ -67,7 +67,8 @@ iniciar() {
     echo "Iniciando frontend en el puerto $FRONTEND_PORT..."
     (
         cd "$RAIZ/frontend"
-        nohup "$PY_FRONTEND" manage.py runserver "127.0.0.1:$FRONTEND_PORT" --noreload >"$LOG_FRONTEND" 2>&1 &
+        AUTOVISION_API_URL="${AUTOVISION_API_URL:-http://127.0.0.1:$BACKEND_PORT}" \
+            nohup "$PY_FRONTEND" manage.py runserver "127.0.0.1:$FRONTEND_PORT" --noreload >"$LOG_FRONTEND" 2>&1 &
         echo "$!" >"$PID_FRONTEND"
     )
 

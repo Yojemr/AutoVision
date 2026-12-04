@@ -265,10 +265,12 @@
   const captureResult = $("#capture-result");
   const reviewPlaceholder = $("#review-placeholder");
   const plateInput = $("#plate-text");
+  const retakeButton = $("#retake");
   let cameraStream = null;
   let previewUrl = null;
   let reviewImageUrl = null;
   let scanPending = false;
+  let entryPending = false;
 
   function showMessage(selector, message, state = "info") {
     const element = $(selector);
@@ -303,11 +305,14 @@
     cameraFrame?.classList.add("has-image");
   }
   function updateScanButtons() {
-    if (captureButton) captureButton.disabled = scanPending || !cameraStream || !camera?.videoWidth;
+    const busy = scanPending || entryPending;
+    if (captureButton) captureButton.disabled = busy || !cameraStream || !camera?.videoWidth;
     const enableButton = $("#enable-camera");
     const selectButton = $("#select-image");
-    if (enableButton) enableButton.disabled = scanPending;
-    if (selectButton) selectButton.disabled = scanPending;
+    if (enableButton) enableButton.disabled = busy;
+    if (selectButton) selectButton.disabled = busy;
+    if (imageInput) imageInput.disabled = busy;
+    if (retakeButton) retakeButton.disabled = entryPending;
   }
   async function enableCamera() {
     if (cameraStream) { stopCamera(); updateScanButtons(); return; }
@@ -381,7 +386,9 @@
     if (!cameraStream) { releasePreview(); if (cameraPlaceholder) cameraPlaceholder.hidden = false; }
     showMessage("#review-notice", message, message ? "success" : "info");
   }
-  $("#retake")?.addEventListener("click", () => resetReview());
+  retakeButton?.addEventListener("click", () => {
+    if (!entryPending) resetReview();
+  });
 
   function showManualReview(message, file, source) {
     if (captureResult) captureResult.hidden = false;
@@ -447,7 +454,8 @@
   }
   function updatePlateActions() {
     const validLength = plateLengthValid(normalizePlate(plateInput?.value));
-    if ($("#confirm-entry")) $("#confirm-entry").disabled = !validLength;
+    if (plateInput) plateInput.readOnly = entryPending;
+    if ($("#confirm-entry")) $("#confirm-entry").disabled = entryPending || !validLength;
     if ($("#check-captured-registry")) $("#check-captured-registry").disabled = !validLength;
   }
   plateInput?.addEventListener("input", () => {
@@ -458,10 +466,10 @@
   });
 
   async function scanImage(sourceFile, source = "upload") {
+    if (scanPending || entryPending) return;
     let file;
     try { file = normalizeImageFile(sourceFile); }
     catch (error) { showMessage("#scan-notice", error.message, "error"); return; }
-    if (scanPending) return;
     if (source === "upload") {
       stopCamera();
       resetReview();
@@ -501,7 +509,10 @@
     imageInput.value = "";
     if (file) scanImage(file, "upload");
   });
-  cameraFrame?.addEventListener("dragover", (event) => { event.preventDefault(); cameraFrame.classList.add("is-dragging"); });
+  cameraFrame?.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    if (!scanPending && !entryPending) cameraFrame.classList.add("is-dragging");
+  });
   cameraFrame?.addEventListener("dragleave", (event) => {
     if (!cameraFrame.contains(event.relatedTarget)) cameraFrame.classList.remove("is-dragging");
   });
@@ -515,7 +526,7 @@
     event.preventDefault(); imageInput?.click();
   });
   captureButton?.addEventListener("click", async () => {
-    if (!camera?.videoWidth || !camera?.videoHeight || scanPending) return;
+    if (!camera?.videoWidth || !camera?.videoHeight || scanPending || entryPending) return;
     const canvas = document.createElement("canvas");
     canvas.width = camera.videoWidth;
     canvas.height = camera.videoHeight;
@@ -559,8 +570,10 @@
   $("#confirm-entry")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     const query = normalizePlate(plateInput.value);
-    if (!plateLengthValid(query)) return;
-    button.disabled = true;
+    if (entryPending || !plateLengthValid(query)) return;
+    entryPending = true;
+    updateScanButtons();
+    updatePlateActions();
     button.setAttribute("aria-busy", "true");
     try {
       const response = await apiFetch("/api/v1/parking/entry", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({plate:query})});
@@ -568,11 +581,15 @@
       const entry = await response.json();
       resetReview(`Ingreso ${entry.id ? `#${entry.id} ` : ""}confirmado para ${entry.plate}. Ya puedes capturar el siguiente vehículo.`);
       showMessage("#scan-notice", "Movimiento registrado correctamente.", "success");
-      await loadActive();
+      loadActive();
     } catch (error) {
       showMessage("#review-notice", error.message, "error");
-      button.disabled = !plateLengthValid(normalizePlate(plateInput.value));
-    } finally { button.removeAttribute("aria-busy"); }
+    } finally {
+      entryPending = false;
+      updateScanButtons();
+      updatePlateActions();
+      button.removeAttribute("aria-busy");
+    }
   });
 
   // Consulta de uso por placa/rango y consulta del padrón desde la página Consulta.
