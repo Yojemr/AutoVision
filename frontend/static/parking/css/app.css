@@ -337,3 +337,19 @@ input::placeholder{color:#526071;opacity:1}
 :root[data-theme="dark"] .page-movements .active-list{border:0}
 :root[data-theme="dark"] .page-movements .visit-duration span{color:#f5f5f5}
 @media(max-width:560px){:root[data-theme="dark"] .mobile-dock .theme-toggle{color:#c4c4c4}}
+
+/* La estructura usa espacio, no reglas divisorias, en ambos temas. */
+.stats-row{border-top:0!important;border-bottom:0!important}
+.stats-row .stat-card+.stat-card{border-left:0!important}
+.turn-tools,.operator-review{border-left:0!important;border-top:0!important}
+.tool-link,.movements-panel,.movements-panel .section-heading,.movements-panel .panel-footer,.panel-footer,.capture-result,.lookup-output,.visit-row,.usage-result{border:0!important}
+
+/* En oscuro, superficies planas en negro neutro, sin sombras neomórficas. */
+:root[data-theme="dark"] *,
+:root[data-theme="dark"] *::before,
+:root[data-theme="dark"] *::after{box-shadow:none!important;text-shadow:none!important}
+:root[data-theme="dark"] .main-nav,:root[data-theme="dark"] .date-chip,:root[data-theme="dark"] .step-pill,:root[data-theme="dark"] .count-pill,:root[data-theme="dark"] .stat-card,:root[data-theme="dark"] .surface,:root[data-theme="dark"] .lookup-strip,:root[data-theme="dark"] .turn-tools,:root[data-theme="dark"] .mobile-dock{background:#191a1c}
+:root[data-theme="dark"] .stats-row{gap:14px;padding:0;margin-top:0;border:0!important}
+:root[data-theme="dark"] .stats-row .stat-card{border:0!important;border-radius:18px;background:#191a1c}
+:root[data-theme="dark"] .search-field,:root[data-theme="dark"] .lookup-controls input,:root[data-theme="dark"] .plate-input,:root[data-theme="dark"] .camera-frame{background:#0c0d0e}
+:root[data-theme="dark"] .camera-live,:root[data-theme="dark"] .stat-icon-soft,:root[data-theme="dark"] .camera-symbol,:root[data-theme="dark"] .lookup-icon,:root[data-theme="dark"] .empty-icon,:root[data-theme="dark"] .review-mark,:root[data-theme="dark"] .icon-button,:root[data-theme="dark"] .tool-symbol,:root[data-theme="dark"] .theme-toggle{background:#191a1c}
