@@ -1,0 +1,71 @@
+{% extends "parking/base.html" %}
+{% block title %}Consulta{% endblock %}
+{% block description %}Consulta por placa el historial de visitas y el tiempo acumulado de un vehículo en el parqueadero.{% endblock %}
+{% block content %}
+  <section class="welcome-row app-page-intro">
+    <div class="page-heading">
+      <p class="eyebrow">Historial del parqueadero</p>
+      <h1>Consulta por placa</h1>
+      <p class="intro">Revisa visitas cerradas y permanencia activa en el periodo que elijas.</p>
+    </div>
+  </section>
+
+  <section class="lookup-page-card workflow-panel" aria-label="Historial y padrón de vehículos">
+    <form class="lookup-form-page" id="lookup-form">
+      <label class="field-label" for="lookup-plate">Placa del vehículo</label>
+      <div class="lookup-search-row">
+        <label class="search-field lookup-searchbar">
+          <span aria-hidden="true">⌕</span>
+          <input id="lookup-plate" type="search" placeholder="Ej. ABC123" maxlength="8" autocomplete="off" autocapitalize="characters">
+        </label>
+        <div class="lookup-actions">
+          <button class="btn btn-primary" type="submit">Consultar historial</button>
+          <button class="btn btn-secondary" id="registry-lookup" type="button">Consultar padrón</button>
+        </div>
+      </div>
+      <p class="lookup-access-note">El historial acumulado requiere rol administrador. El padrón informa el estado al operador; la ficha personal requiere permisos de administrador.</p>
+      <div class="period-picker">
+        <button class="period-toggle" id="toggle-period-settings" type="button" aria-expanded="false" aria-controls="period-panel">
+          <span class="period-filter-icon" aria-hidden="true">◷</span>
+          <span class="period-toggle-copy"><strong>Periodo</strong><small id="period-summary">Sin fechas</small></span>
+          <span class="period-edit-label">Elegir</span>
+        </button>
+        <div class="period-menu" id="period-panel" role="region" aria-label="Filtro de fechas" hidden>
+          <div class="period-menu-heading"><strong>Filtrar historial</strong><span>Opcional</span></div>
+          <p>Elige las fechas y pulsa “Consultar historial” para aplicar el rango.</p>
+          <div class="period-range-fields">
+            <button class="period-value is-active" id="select-period-start" data-period-target="start" type="button" aria-pressed="true"><span>Desde</span><strong id="period-start-display">Elegir fecha</strong></button>
+            <button class="period-value" id="select-period-end" data-period-target="end" type="button" aria-pressed="false"><span>Hasta</span><strong id="period-end-display">Elegir fecha</strong></button>
+          </div>
+          <input id="period-start" type="hidden">
+          <input id="period-end" type="hidden">
+          <section class="period-calendar" aria-label="Calendario para elegir fecha">
+            <header class="period-calendar-header">
+              <button id="period-month-prev" type="button" aria-label="Mes anterior">‹</button>
+              <strong id="period-month-label"></strong>
+              <button id="period-month-next" type="button" aria-label="Mes siguiente">›</button>
+            </header>
+            <div class="period-weekdays" aria-hidden="true"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+            <div class="period-days" id="period-calendar-days" role="grid" aria-label="Días del mes"></div>
+            <div class="period-time-fields">
+              <label for="period-hour">Hora<input id="period-hour" type="number" inputmode="numeric" min="0" max="23" step="1" value="00" aria-label="Hora de la fecha seleccionada"></label>
+              <label for="period-minute">Minuto<input id="period-minute" type="number" inputmode="numeric" min="0" max="59" step="1" value="00" aria-label="Minuto de la fecha seleccionada"></label>
+            </div>
+          </section>
+          <div class="period-actions"><button class="period-clear" id="clear-period" type="button">Limpiar</button><button class="btn btn-primary" id="close-period" type="button">Listo</button></div>
+        </div>
+      </div>
+    </form>
+
+    <div class="lookup-output" id="lookup-result" role="status" aria-live="polite">
+      <span class="empty-icon" aria-hidden="true">◷</span>
+      <strong>Busca una placa para comenzar</strong>
+      <p>El historial suma las visitas cerradas; la permanencia activa se muestra aparte.</p>
+    </div>
+
+    <aside class="simit-callout">
+      <div><span class="simit-icon" aria-hidden="true">↗</span><div><strong>Comparendos y multas</strong><p>La consulta se realiza directamente en el portal oficial. No enviamos datos desde AutoVision.</p></div></div>
+      <a class="btn btn-secondary" href="https://www.fcm.org.co/simit/#/home-public" target="_blank" rel="noopener noreferrer">Abrir SIMIT</a>
+    </aside>
+  </section>
+{% endblock %}
